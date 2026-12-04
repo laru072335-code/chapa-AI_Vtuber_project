@@ -1,5 +1,6 @@
 """
 データベースに関数操作について個別にクラスにまとめたユーティリティ
+このファイルのクラスを使う際には、init()メソッドを必ず実行していること
 """
 from database_access import private_database,public_database,stream_database
 from type_list import *
@@ -13,8 +14,25 @@ import traceback
 from datetime import datetime,timezone
 from typing import TYPE_CHECKING
 from error_handle import run_with_error_handling
+
 if TYPE_CHECKING:# Clusteringクラスの型チェックのため
     import new_LLM
+private_database_instance=None
+public_database_instance=None
+stream_database_instance=None
+
+def init(db_url,web_url,stream_id=None):
+    """
+    DBインスタンスの生成
+    このファイルのインスタンスを生成するまえに実行
+    """
+    global private_database_instance
+    global public_database_instance
+    global stream_database_instance
+    private_database_instance=private_database("data/memory.db")
+    public_database_instance=public_database(db_url,web_url)
+    if stream_id:
+        stream_database_instance=stream_database(stream_id)
 
 def internet_access(host: str = "1.1.1.1", port: int = 53, timeout: float = 3.0) -> bool: 
     """
@@ -33,11 +51,14 @@ class Save_anythings():
     """
     会話を自動で適切な保存領域に保存するためのもの
     """
-    def __init__(self,db_url:str,web_url:str,stream_id:int):
-        self.private_database=private_database("data/memory.db")
+    def __init__(self):
+        global private_database_instance
+        global public_database_instance
+        global stream_database_instance
+        self.private_database=private_database_instance
         self.save_id=asyncio.Queue[int](maxsize=10) #とりあえず10
-        self.public_database=public_database(db_url,web_url)
-        self.stream_database=stream_database(stream_id)
+        self.public_database=public_database_instance
+        self.stream_database=stream_database_instance
 
     async def conversation_save(self,data:Message,vector:list[float]):
         """
@@ -131,10 +152,14 @@ class Get_content():
     """
     短期記憶を確保するためのもの
     """
-    def __init__(self,db_url:str,web_url:str,stream_id:int):
-        self.private_database=private_database("data/memory.db")
-        self.public_database=public_database(db_url,web_url)
-        self.stream_database=stream_database(stream_id)
+    def __init__(self):
+        global private_database_instance
+        global public_database_instance
+        global stream_database_instance
+        self.private_database=private_database_instance
+        self.save_id=asyncio.Queue[int](maxsize=10) #とりあえず10
+        self.public_database=public_database_instance
+        self.stream_database=stream_database_instance
 
     def _timestamp_adjust(self,time:str):
         dt = datetime.fromisoformat(time.replace("Z", "+00:00"))

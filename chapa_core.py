@@ -7,7 +7,7 @@ import subprocess
 from prompt_analyze import Analyze
 import sound_engine
 from new_LLM import LLMProvider
-from database_utilities import Clustering
+from database_utilities import Clustering,init
 from Outputs.unityserver import unityserver 
 import asyncio
 import httpx
@@ -87,21 +87,26 @@ async def main():
     setting_data=await booting_and_shutdown.loading()
     if setting_data.stream_id and (not setting_data.stream_name):
         raise ValueError("stream_nameを設定してください。")
+    
+    init(setting_data.DB_API,setting_data.WEB_URL,setting_data.stream_id)
+
     client_task = asyncio.to_thread(AsyncClient)
-    analyze_task = asyncio.to_thread(Analyze, setting_data.DB_API, setting_data.WEB_URL,setting_data.stream_id)
+    analyze_task = asyncio.to_thread(Analyze)
     llm_task = asyncio.to_thread(LLMProvider, setting_data)
-    cmd=shlex.split(setting_data.ai_start)
-    process=await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    if setting_data.ai_start:
+        cmd=shlex.split(setting_data.ai_start)
+        process=await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        print(process.returncode)
     # 4つの処理の完了を同時に待つ
     Client, analyze, llm = await asyncio.gather(
         client_task, analyze_task, llm_task
     )
-    print(process.returncode)
+   
     server=None
     match  setting_data.input_type:
         case "Socialstream":
@@ -110,8 +115,10 @@ async def main():
                 booting_and_shutdown.Window_open_other_app(setting_data.socialstream_path)
             else:
                 booting_and_shutdown.Mac_open_other_app("socialstream")
+
         case "Discord":
             inputer=Inputs.Discord_input()
+
         case "Unity":
             unity_recive_queue=asyncio.Queue(maxsize=setting_data.max_queue_size)
             server=unityserver(unity_recive_queue)
@@ -120,8 +127,10 @@ async def main():
                 booting_and_shutdown.Window_open_other_app("virtual Roid_0.2.exe")
             else:
                 booting_and_shutdown.Mac_open_other_app("UnityInput.app")
+
         case "Stream":
             inputer=Inputs.Stream_input(setting_data.stream_id,setting_data.Public_key)
+
         case _:
             raise ValueError("inputは現在その形式に対応していません。")
         
@@ -132,10 +141,13 @@ async def main():
                 booting_and_shutdown.Window_open_other_app(setting_data.SoundEngine_path)
             else:
                 booting_and_shutdown.Mac_open_other_app("VOICEVOX")
+
         case "aivis":
             voice=sound_engine.AivisProvider()
+
         case"coeiroink":
             voice=sound_engine.COEIROINKProvider()
+
         case _:
             raise ValueError("SoundEngineは現在、voicevox,aivisspeech,coerioinkにしか対応していません。いずれかを入力してください。")
 
@@ -161,6 +173,7 @@ async def main():
             worker=[
 
             ]
+            
         case"Unity":
             if server==None:
                 server=unityserver()
@@ -192,6 +205,7 @@ async def main():
                 asyncio.create_task(server.send_au(au_queue)),
                 asyncio.create_task(server.send_sound(sound_play_queue))
             ]
+
         case _:
             raise ValueError("outputはその方式に対応していません。音声とテキストを出力する場合、Sound、テキストのみの場合、Text、Unity(GUI)の場合、Unityに設定してください。")
     
@@ -226,23 +240,40 @@ async def main():
 
     except httpx.ReadTimeout:
         print("接続がタイムアウトしました。パソコンのスペックが足りていないか、リクエストの数が多すぎます。")
+        traceback.print_exc()
         if sys.platform.startswith("win"):
             booting_and_shutdown.Window_shutdown()
         elif sys.platform.startswith("darwin"):
             booting_and_shutdown.Mac_shutdown()
         else:
             raise NotImplementedError(f"このアプリは{sys.platform}環境ではサポートされていないはずです。")
-        cmd=shlex.split(setting_data.ai_stop)
-        process=await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        if setting_data.ai_stop:
+            cmd=shlex.split(setting_data.ai_stop)
+            process=await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
+            )
 
     except Exception as e:
         print(f"異常なエラー({e})",end="")
         traceback.print_exc() 
+        if sys.platform.startswith("win"):
+            booting_and_shutdown.Window_shutdown()
+        elif sys.platform.startswith("darwin"):
+            booting_and_shutdown.Mac_shutdown()
+        else:
+            raise NotImplementedError(f"このアプリは{sys.platform}環境ではサポートされていないはずです。")
+        if setting_data.ai_stop:
+            cmd=shlex.split(setting_data.ai_stop)
+            process=await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
+            )
+
     finally:
         for t in worker:
             if not t.done():
