@@ -20,24 +20,25 @@ class LLMProvider():
         ここでシステムプロンプトなどの初期設定の処理をする。
         ここでインターネットに繋がっているかの判定するための関数が欲しい
         """
-        self.get_content=Get_content(setting.DB_API,setting.WEB_URL,setting.stream_id)
+        self.get_content=Get_content()
         self.AImodel=setting.ai_model
 
         with open("data/system_prompt.md","r+",encoding="utf-8")as f:
             prompt=f.read()
-            f.seek(0)
-            f.truncate()
 
-            if internet_access():
-                responce=requests.get(url=f"{setting.DB_API}/system_prompt")
-                internet_prompt=responce.json()
-                if not (internet_prompt==prompt):
-                    print(f"システムプロンプト{prompt}")
-                    f.write(prompt)
-                
-            else:
-                print("警告！！　システムプロンプトを取得できませんでした。ネットの接続を確認してください。")
-                print("存在すれば、オフラインに保存されているシステムプロンプトを使用します。")
+        if internet_access():
+            responce=requests.get(url=f"{setting.DB_API}/system_prompt")
+            internet_prompt=responce.json()
+
+            if internet_prompt!=prompt:
+                with open("data/system_prompt.md", "w", encoding="utf-8") as f:
+                    f.write(internet_prompt)
+                    prompt = internet_prompt
+                    print(f"システムプロンプトを更新しました")
+
+        else:
+            print("警告！！　システムプロンプトを取得できませんでした。ネットの接続を確認してください。")
+            print("存在すれば、オフラインに保存されているシステムプロンプトを使用します。")
 
         self.prompt=prompt
         #ここはinput_typeから権限を決めるようにする

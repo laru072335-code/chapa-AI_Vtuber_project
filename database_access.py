@@ -12,6 +12,7 @@ import os
 import requests 
 from public_database_login import login
 import keyring
+import threading
 
 class DatabaseError(Exception):
     pass
@@ -198,30 +199,32 @@ class private_database(database):
     """
     def __init__(self,dbname:str):
         self.conn = sqlite3.connect(dbname, check_same_thread=False)
-        self.cur = self.conn.cursor()
+        self._lock = threading.Lock()
 
     def create_table(self,user_name:str):
         """
         新しく保存用のファイルを作る
         そのファイルがすでにあるかの判定もする
         """
-        self.cur.execute("""
-        CREATE TABLE interest_records (
-        record_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        text TEXT NOT NULL,
-        vector BLOB,
-        is_clustered BOOL DEFAULT FALSE,
-        is_assistant BOOL NOT NULL);
+        with self._lock:
+            cur=self.conn.cursor()
+            cur.execute("""
+            CREATE TABLE interest_records (
+            record_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            text TEXT NOT NULL,
+            vector BLOB,
+            is_clustered BOOL DEFAULT FALSE,
+            is_assistant BOOL NOT NULL);
+                """)
+            cur.execute("""
+            CREATE TABLE IF NOT EXISTS topic_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            topic TEXT NOT NULL,
+            vector BLOB NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
             """)
-        self.cur.execute("""
-        CREATE TABLE IF NOT EXISTS topic_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        topic TEXT NOT NULL,
-        vector BLOB NOT NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
-        """)
-        self.conn.commit()
+            self.conn.commit()
         with open("data/userprofile.json","w",encoding="UTF-8")as f:
             data={
                 "user_name":user_name,
@@ -234,58 +237,57 @@ class private_database(database):
 
     def conversation_save(self,text:str,vector:list[float],is_assistant:bool):
         vector_bytes = np.array(vector, dtype=np.float32).tobytes()
-        self.cur.execute("INSERT INTO interest_records (text,vector,is_assistant) VALUES (?,?,?)", (text, vector_bytes,is_assistant))
-        self.conn.commit()
+        with self._lock:
+            cur=self.conn.cursor()
+            cur.execute("INSERT INTO interest_records (text,vector,is_assistant) VALUES (?,?,?)", (text, vector_bytes,is_assistant))
+            self.conn.commit()
     
     def memory_update(self,user_summary:str,topic_data:list[clustering_result]):
-        with open("data/userprofile.json","r+",encoding="UTF-8")as f:
-            data=json.load(f)
-            data["profile_summary"]=user_summary
-            data["last_updated"]=datetime.datetime.now().isoformat()
-            f.seek(0)
-            json.dump(data,f)
-            f.truncate()
-        data = [(topics.topic, np.array(topics.vector, dtype=np.float32).tobytes())
-                for topics in topic_data]
-        self.cur.executemany("INSERT INTO topic_history (topic, vector) VALUES (?, ?)",data)
-        self.conn.commit()
-
-    def end(self):
-        """
-        最後にファイルを閉じる時に実行
-        """
-        self.conn.commit()
-        self.conn.close()
+        with self._lock:
+            cur=self.conn.cursor()
+            with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+                data=json.load(f)
+                data["profile_summary"]=user_summary
+                data["last_updated"]=datetime.datetime.now().isoformat()
+                f.seek(0)
+                json.dump(data,f)
+                f.truncate()
+            data = [(topics.topic, np.array(topics.vector, dtype=np.float32).tobytes())
+                    for topics in topic_data]
+            cur.executemany("INSERT INTO topic_history (topic, vector) VALUES (?, ?)",data)
+            self.conn.commit()
 
     def get_comment(self,mode:str)->list[Comment]:
-        if mode=="summary":
-            return_list=[]
-            self.cur.execute(
-                "SELECT text, vector,is_assistant FROM interest_records WHERE is_clustered = false")
-            rows =self.cur.fetchall()
-            self.cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
-            for row in rows:
-                if row[2]:
-                    return_list.append(Comment("assistant",row[0],vector_to_float_list(row[1])))
-                else:
-                    return_list.append(Comment("user",row[0],vector_to_float_list(row[1])))
-            return return_list
+        with self._lock:
+            cur=self.conn.cursor()
+            if mode=="summary":
+                return_list=[]
+                cur.execute(
+                    "SELECT text, vector,is_assistant FROM interest_records WHERE is_clustered = false")
+                rows =cur.fetchall()
+                cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
+                for row in rows:
+                    if row[2]:
+                        return_list.append(Comment("assistant",row[0],vector_to_float_list(row[1])))
+                    else:
+                        return_list.append(Comment("user",row[0],vector_to_float_list(row[1])))
+                return return_list
 
-        elif mode=="log":
-            return_list=[]
-            self.cur.execute(
-                "SELECT text, vector,is_assistant,timestamp FROM interest_records "
-                "ORDER BY timestamp DESC, record_id DESC LIMIT 30")
-            rows =self.cur.fetchall()
-            for row in rows:
-                if row[2]:
-                    return_list.append(Comment("assistant",row[0],vector_to_float_list(row[1]),row[3]))
-                else:
-                    return_list.append(Comment("user",row[0],vector_to_float_list(row[1]),row[3]))
+            elif mode=="log":
+                return_list=[]
+                cur.execute(
+                    "SELECT text, vector,is_assistant,timestamp FROM interest_records "
+                    "ORDER BY timestamp DESC, record_id DESC LIMIT 30")
+                rows =cur.fetchall()
+                for row in rows:
+                    if row[2]:
+                        return_list.append(Comment("assistant",row[0],vector_to_float_list(row[1]),row[3]))
+                    else:
+                        return_list.append(Comment("user",row[0],vector_to_float_list(row[1]),row[3]))
 
-            return return_list
-        else:
-            raise ValueError("modeに変な値が入っています。")
+                return return_list
+            else:
+                raise ValueError("modeに変な値が入っています。")
 
     def get_profile(self)->Profile:
         with open("data/userprofile.json","r",encoding="UTF-8")as f:
@@ -367,6 +369,7 @@ class public_database(database):
         if mode=="summary":
             responce=self._get_request_preset("user_comments/summary")
             return_json=responce.json()
+            print(return_json)
             return_list=[]
             for data in return_json:
                 if data["is_assistant"]:
