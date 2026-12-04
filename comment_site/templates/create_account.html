@@ -5,4 +5,20 @@
 <input name="name" id="username"></input>
 <br>
 <button type="button" class="btn btn-primary" onclick="Register()">作成</button>
+<div class="alert alert-info" role="alert">
+    アカウント作成した後、ログインしてください。作成しただけではログインした状態になりません。
+</div>
+<p class="d-inline-flex gap-1">
+    <a class="btn btn-primary" data-bs-toggle="collapse" href="#kiyaku" role="button" aria-expanded="false"
+        aria-controls="kiyaku">
+        アカウント作成にあたっての注意点について
+    </a>
+</p>
+<div class="collapse" id="kiyaku">
+    <div class="card card-body">
+        万が一データが流出しても、責任は取らないので、個人情報などを入力しないこと。
+        アカウントのパスキーを失った場合そのアカウントにはパスワードリセット機能がないので、再ログインはできないので注意してください、複数端末でログインしておくことをお勧めします。
+        また、アカウントを作成したことによってこれらのことを理解し、同意しているものとする。
+    </div>
+</div>
 {% endblock %}
