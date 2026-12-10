@@ -1001,7 +1001,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e19739cfb1f64484dab1c277b069649e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WebSocketScript
-  manager: {fileID: 0}
+  manager: {fileID: 389921312}
   sound: {fileID: 0}
   textMesh: {fileID: 0}
 --- !u!114 &389921315
@@ -1019,8 +1019,7 @@ MonoBehaviour:
   webSocketScript: {fileID: 389921314}
   inputField: {fileID: 255735560}
   send: {fileID: 1003874286}
-  user_name: 
-  testMessage: Hello from Inputer
+  user_name: "\u3042\u3042\u3042\u3042"
 --- !u!4 &389921316
 Transform:
   m_ObjectHideFlags: 0

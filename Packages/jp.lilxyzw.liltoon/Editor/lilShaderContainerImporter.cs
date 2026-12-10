@@ -431,56 +431,42 @@ namespace lilToon
 
             sb.Replace("\r\n", "\r");
             sb.Replace("\n", "\r");
+            sb.Replace("\r", "\r\n");
 
-            sb.Replace("\r    \r", "\r");
-            sb.Replace("\r        \r", "\r");
-            sb.Replace("\r            \r", "\r");
-
-            HashSet<string> seenVariants = new HashSet<string>();
-
-            var lines = sb.ToString().Split("\r");
-            var cleanLines = new List<string>();
-            foreach (var line in lines)
-            {
-                #if !UNITY_6000_3_OR_NEWER
-                    if (line.Contains("CGPROGRAM") || line.Contains("HLSLPROGRAM") || line.Contains("Pass {"))
-                    {
-                        seenVariants.Clear();
-                    }
-                #endif
-
-                if (!line.Contains("#pragma skip_variants"))
-                {
-                    cleanLines.Add(line);
-                    continue;
-                }
-
-                string[] tokens = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                List<string> cleanTokens = new List<string>();
-                var indentEndIdx = line.IndexOf("#", StringComparison.Ordinal);
-
-                foreach (var token in tokens)
-                {
-                    if (token is "#pragma" or "skip_variants")
-                    {
-                        cleanTokens.Add(token);
-                        continue;
-                    }
-
-                    if (seenVariants.Add(token)) cleanTokens.Add(token);
-                }
-
-                if (cleanTokens.Count > 2) // not only #pragma skip_variants
-                {
-                    cleanLines.Add(line[..indentEndIdx] + string.Join(" ", cleanTokens));
-                }
-            }
-
-            var outShader = string.Join("\r\n", cleanLines);
+            sb.Replace("\r\n    \r\n", "\r\n");
+            sb.Replace("\r\n        \r\n", "\r\n");
+            sb.Replace("\r\n            \r\n", "\r\n");
 
             AddHLSLDependency(assetFolderPath, ctx);
 
-            return outShader;
+            // fix duplication of skip_variants
+            using var sr = new StringReader(sb.ToString());
+            sb.Clear();
+            string line;
+            var skips = new HashSet<string>();
+            while ((line = sr.ReadLine()) != null)
+            {
+                var match = Regex.Match(line, @"(^\s+#pragma\s+skip_variants\s+)(\w+\s*)*");
+                if (!match.Success)
+                {
+                    sb.AppendLine(line);
+                    continue;
+                }
+
+                bool isValid = false;
+                var temp = new StringBuilder(match.Groups[1].Value);
+                for (int i = 2; i < match.Groups.Count; i++)
+                {
+                    if (skips.Add(match.Groups[i].Value))
+                    {
+                        temp.Append(match.Groups[i].Value);
+                        isValid = true;
+                    }
+                }
+                if (isValid) sb.AppendLine(temp.ToString());
+            }
+
+            return sb.ToString();
         }
 
         public static string UnpackContainer(string assetPath, AssetImportContext ctx = null)
@@ -889,7 +875,9 @@ namespace lilToon
 
         private static string FixNewlineCode(string text)
         {
-            return text.Replace("\\r", "\r").Replace("\\n", "\n");
+            return text.Replace("\\r\\n", Environment.NewLine)
+                .Replace("\\r", Environment.NewLine)
+                .Replace("\\n", Environment.NewLine);
         }
 
         private static void FixIncludeForOldUnity(ref StringBuilder sb)

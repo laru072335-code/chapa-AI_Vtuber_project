@@ -617,7 +617,7 @@ Shader "Hidden/lilToonMultiRefraction"
         Tags {"RenderType" = "Opaque" "Queue" = "Transparent-100" "ShaderModel" = "4.5"}
         HLSLINCLUDE
             #define LIL_SRP_VERSION_MAJOR 17
-            #define LIL_SRP_VERSION_MINOR 6
+            #define LIL_SRP_VERSION_MINOR 7
             #define LIL_SRP_VERSION_PATCH 0
 
             #pragma target 4.5
@@ -648,7 +648,7 @@ Shader "Hidden/lilToonMultiRefraction"
             #define LIL_MULTI_INPUTS_IDMASK
             #define LIL_MULTI_INPUTS_UDIMDISCARD
 
-            #pragma skip_variants DECALS_OFF DECALS_3RT DECALS_4RT DECAL_SURFACE_GRADIENT _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+            #pragma skip_variants _DBUFFER_MRT3
             #pragma skip_variants _ADDITIONAL_LIGHT_SHADOWS
             #pragma skip_variants _SCREEN_SPACE_OCCLUSION
         ENDHLSL
@@ -1028,7 +1028,7 @@ Shader "Hidden/lilToonMultiRefraction"
         Tags {"RenderType" = "Opaque" "Queue" = "Transparent-100"}
         HLSLINCLUDE
             #define LIL_SRP_VERSION_MAJOR 17
-            #define LIL_SRP_VERSION_MINOR 6
+            #define LIL_SRP_VERSION_MINOR 7
             #define LIL_SRP_VERSION_PATCH 0
 
             #pragma target 3.5

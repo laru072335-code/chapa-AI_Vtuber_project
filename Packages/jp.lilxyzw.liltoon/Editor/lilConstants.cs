@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -15,9 +16,22 @@ namespace lilToon
         {
             if (version == null)
             {
-                version = new lilToonInspector.lilToonVersion();
-                EditorJsonUtility.FromJsonOverwrite(File.ReadAllText(lilDirectoryManager.GetPackageJsonPath()), version);
-                version.semver = new SemVerParser(version.version);
+                var v = new lilToonInspector.lilToonVersion();
+                try
+                {
+                    EditorJsonUtility.FromJsonOverwrite(File.ReadAllText(lilDirectoryManager.GetPackageJsonPath()), v);
+                    v.semver = new SemVerParser(v.version);
+                    version = v;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    Debug.Log("[lilToon] GetFromPackage() failed");
+
+                    v.version = "0.0.0";
+                    v.semver = new SemVerParser(v.version);
+                    return v;
+                }
             }
             return version;
         }
@@ -26,7 +40,7 @@ namespace lilToon
         internal const string githubURL = "https://github.com/lilxyzw/lilToon";
         internal const string versionInfoURL = "https://raw.githubusercontent.com/lilxyzw/lilToon/refs/heads/master/Assets/lilToon/package.json";
 
-        internal static readonly string[] mainTexCheckWords = new[] {"mask", "shadow", "shade", "outline", "normal", "bumpmap", "matcap", "rimlight", "emittion", "reflection", "specular", "roughness", "smoothness", "metallic", "metalness", "opacity", "parallax", "displacement", "height", "ambient", "occlusion"};
+        internal static readonly string[] mainTexCheckWords = new[] {"mask", "shadow", "shade", "outline", "normal", "bumpmap", "matcap", "rimlight", "emission", "reflection", "specular", "roughness", "smoothness", "metallic", "metalness", "opacity", "parallax", "displacement", "height", "ambient", "occlusion"};
 
         public static readonly Vector2 defaultTextureOffset = new Vector2(0.0f,0.0f);
         public static readonly Vector2 defaultTextureScale = new Vector2(1.0f,1.0f);

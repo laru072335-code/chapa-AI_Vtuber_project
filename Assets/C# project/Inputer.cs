@@ -15,21 +15,30 @@ public class Inputer : MonoBehaviour
     [SerializeField] private Button send;//送信用ボタン
     [SerializeField] private string user_name;//送信用ボタン
 
+    private bool isSending = false;
+
 
     private void Start()
     {
+        send.onClick.AddListener(OnClickSend);
 
     }
-
-    private async void Update()
+    private async void OnClickSend()
     {
-        // 例: Spaceキーを押した時にWebSocketの状態を確認してメッセージを送信
-        if (send.IsPressed())
+        if (isSending) return;
+        if (string.IsNullOrWhiteSpace(inputField.text)) return;
+
+        isSending = true;
+        try
         {
-            if (string.IsNullOrWhiteSpace(inputField.text)) return;
-            await SendInputMessage(inputField.text);
+            string prompt = inputField.text;
             inputField.text = "";
+            await SendInputMessage(prompt);
             inputField.ActivateInputField();
+        }
+        finally
+        {
+            isSending = false;
         }
     }
 
@@ -59,6 +68,7 @@ public class Inputer : MonoBehaviour
         {
             Debug.LogWarning($"[Inputer] 送信できませんでした。接続が開いていません (状態: {currentState})");
         }
+        inputField.ActivateInputField();
     }
 
     /// <summary>

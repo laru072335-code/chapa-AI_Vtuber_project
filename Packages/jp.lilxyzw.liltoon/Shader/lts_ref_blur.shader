@@ -722,9 +722,9 @@ Shader "Hidden/lilToonRefractionBlur"
             #define LIL_OPTIMIZE_APPLY_SHADOW_FA
             #define LIL_OPTIMIZE_USE_FORWARDADD
             #define LIL_OPTIMIZE_USE_VERTEXLIGHT
-            #pragma skip_variants LIGHTMAP_ON DYNAMICLIGHTMAP_ON LIGHTMAP_SHADOW_MIXING SHADOWS_SHADOWMASK DIRLIGHTMAP_COMBINED _MIXED_LIGHTING_SUBTRACTIVE
+            #pragma skip_variants _MIXED_LIGHTING_SUBTRACTIVE
             #define LIL_SRP_VERSION_MAJOR 17
-            #define LIL_SRP_VERSION_MINOR 6
+            #define LIL_SRP_VERSION_MINOR 7
             #define LIL_SRP_VERSION_PATCH 0
 
             #pragma target 4.5
@@ -732,7 +732,7 @@ Shader "Hidden/lilToonRefractionBlur"
             #define LIL_REFRACTION
             #define LIL_REFRACTION_BLUR2
 
-            #pragma skip_variants DECALS_OFF DECALS_3RT DECALS_4RT DECAL_SURFACE_GRADIENT _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+            #pragma skip_variants _DBUFFER_MRT3
             #pragma skip_variants _ADDITIONAL_LIGHT_SHADOWS
             #pragma skip_variants _SCREEN_SPACE_OCCLUSION
         ENDHLSL
@@ -1143,7 +1143,7 @@ Shader "Hidden/lilToonRefractionBlur"
             #define LIL_OPTIMIZE_USE_FORWARDADD
             #define LIL_OPTIMIZE_USE_VERTEXLIGHT
             #define LIL_SRP_VERSION_MAJOR 17
-            #define LIL_SRP_VERSION_MINOR 6
+            #define LIL_SRP_VERSION_MINOR 7
             #define LIL_SRP_VERSION_PATCH 0
 
             #pragma target 3.5

@@ -16,9 +16,9 @@ public class WebSocketScript : MonoBehaviour
     public bool IsConnected => ws != null && ws.State == WebSocketState.Open;
 
     [SerializeField]
-    ManagerScript manager;
+    ManagerScript manager;//本番用
     [SerializeField]
-    SoundScript sound;
+    SoundScript sound;//テスト用
     [SerializeField]//テスト用
     TextMeshProUGUI textMesh;
     bool isTestMode;
@@ -116,7 +116,10 @@ public class WebSocketScript : MonoBehaviour
                     }
                     if (isTestMode)
                     {
-
+                        foreach (Viseme viseme in v)
+                        {
+                            textMesh.text += viseme.Print();
+                        }
                     }
                     else
                     {
