@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from pydantic import BaseModel,field_validator
 from typing import Literal,Optional
+from datetime import datetime
 
 class Message(BaseModel):
     """
@@ -90,10 +91,11 @@ class Comment:
     """
     database_accessでコメント（ユーザー)
     """
+    user_name:str | None
     role:Literal["none","user","assistant","system"] #ない場合は明示的にNoneにする。
     text:str
     vector:list[float]
-    timestamp:Optional[str]=None
+    timestamp:datetime
 
 @dataclass
 class clustering_result:

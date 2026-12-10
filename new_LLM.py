@@ -82,7 +82,7 @@ class LLMProvider():
             for comment in comments:
                 if comment.role=="user":
                     comment_list.append({"content":[
-                    {"type":"text","text":prompt.user_name},
+                    {"type":"text","text":comment.user_name},
                     {"type":"text","text":comment.text}
                     ],
                     "role":"user"})

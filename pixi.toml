@@ -29,6 +29,7 @@ setuptools=">=84.1.0"
 supabase=">2.0.0"
 keyring="*"
 psutil="*"
+pyjwt="*"
 
 [feature.test.pypi-dependencies]
 torch = "*"
@@ -57,6 +58,7 @@ nuitka = "*" # Nuitka自体はPyPI版が最も追従が早い
 [feature.license-pip.pypi-dependencies]
 #ライセンス表示のためにpypiに全てのライブラリを集める。ほぼ[dependencies]と同じになる。
 pip-licenses = "*"
+python-dateutil = "<3.0.0"
 onnx = "*" #一応、動かなかったらこれ指定">=1.21.0,<2"
 onnxscript = "*" #一応、動かなかったらこれ指定">=0.7.0,<0.8"
 #zig="*" #Mac以外でおそらく必要

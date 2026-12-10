@@ -7,15 +7,24 @@ import json
 from type_list import *
 import sqlite3
 from supabase import create_client, Client
-import datetime
+from datetime import datetime,timedelta,timezone
 import os
 import requests 
 from public_database_login import login
 import keyring
 import threading
+import jwt
 
 class DatabaseError(Exception):
     pass
+
+def get_username():
+    """
+    コメントログを返すときに必要
+    """
+    with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+        data=json.load(f)
+        return data["username"]
 
 def vector_to_float_list(vector)->list[float]:
     """
@@ -101,12 +110,19 @@ class stream_database(database):
         os.environ.get("SUPABASE_KEY")
         )
 
-    def _name_to_id(self,username):
+    def _name_to_id(self,username:str):
         responce=self.supabase.table('user_profile').select('user_id').eq('user_name',username).execute()
         if responce.data==[]:
             print("警告!!そのユーザーはユーザー登録していません。")
             return None
         return responce.data[0]['user_id']
+
+    def _id_to_name(self,userid:int):
+            responce=self.supabase.table('user_profile').select('user_name').eq('user_id',userid).execute()
+            if responce.data==[]:
+                print("警告!!そのユーザーはユーザー登録していません。")
+                return None
+            return responce.data[0]['user_id']
 
     def conversation_save(self, user_name:str,text:str, vector:list[float], authority:str,is_assistant:bool=False):
         user_id=self._name_to_id(user_name)
@@ -134,25 +150,27 @@ class stream_database(database):
 
         return_list=[]
         if mode=="summary":
-            response=self.supabase.table('interest_records').select("user_id,text,vector").eq('stream_id',self.stream_id).execute()
+            response=self.supabase.table('interest_records').select("user_id,text,vector,timestamp").eq('stream_id',self.stream_id).execute()
             self.supabase.table('interest_records').update({"is_clustered":True}).eq('stream_id',self.stream_id).execute()
             data=response.data
+           
             for element in data:
                 if element["user_id"]==0:
-                    return_list.append(Comment("assistant",element["text"],vector_to_float_list(element["vector"]),None))
+                    return_list.append(Comment(None,"assistant",element["text"],vector_to_float_list(element["vector"]),datetime.fromisoformat(element["timestamp"])))
                 else:
-                    return_list.append(Comment("user",element["text"],vector_to_float_list(element["vector"]),None))
+                    name=self._id_to_name(element["user_id"])
+                    return_list.append(Comment(name,"user",element["text"],vector_to_float_list(element["vector"]),datetime.fromisoformat(element["timestamp"])))
             return return_list
         
         elif mode=="log":
-            response=self.supabase.table("interest_records").select("text,vector,reply_record_id,timestamp").eq('stream_id',self.stream_id).order('timestamp', desc=True).limit(30).execute()
+            response=self.supabase.table("interest_records").select("user_id,text,vector,reply_record_id,timestamp").eq('stream_id',self.stream_id).order('timestamp', desc=True).limit(30).execute()
 
             for row in response.data:
-                is_assistant = row.get("reply_record_id") is not None
-                if is_assistant:
-                    return_list.append(Comment("assistant",row["text"],vector_to_float_list(row["vector"]),row["timestamp"]))
+                if row["user_id"]==0:
+                    return_list.append(Comment(None,"assistant",row["text"],vector_to_float_list(row["vector"]),datetime.fromisoformat(row["timestamp"])))
                 else:
-                    return_list.append(Comment("user",row["text"],vector_to_float_list(row["vector"]),row["timestamp"]))
+                    name=self._id_to_name(row["user_id"])
+                    return_list.append(Comment(name,"user",row["text"],vector_to_float_list(row["vector"]),datetime.fromisoformat(row["timestamp"])))
             return return_list
 
         else:
@@ -198,10 +216,23 @@ class private_database(database):
     プライベートな会話履歴などを保存するためのデータベース
     """
     def __init__(self,dbname:str):
-        self.conn = sqlite3.connect(dbname, check_same_thread=False)
         self._lock = threading.Lock()
+        
+        if not os.path.isfile(dbname):
+            self.conn = sqlite3.connect(dbname, check_same_thread=False)
+            self.create_table()
+        else:
+            self.conn = sqlite3.connect(dbname, check_same_thread=False)
+    def _time_adjust(self,dt:datetime):
+        """
+        タイムゾーンを標準時にする
+        """
+        tz=timezone.utc
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=tz)
+        return dt
 
-    def create_table(self,user_name:str):
+    def create_table(self):
         """
         新しく保存用のファイルを作る
         そのファイルがすでにあるかの判定もする
@@ -209,7 +240,7 @@ class private_database(database):
         with self._lock:
             cur=self.conn.cursor()
             cur.execute("""
-            CREATE TABLE interest_records (
+            CREATE TABLE IF NOT EXISTS interest_records (
             record_id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             text TEXT NOT NULL,
@@ -225,14 +256,15 @@ class private_database(database):
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
             """)
             self.conn.commit()
-        with open("data/userprofile.json","w",encoding="UTF-8")as f:
-            data={
-                "user_name":user_name,
-                "last_updated":datetime.datetime.now().isoformat(),
-                "profile_summary":None
+        if not os.path.isfile("data/userprofile.json"):
+            with open("data/userprofile.json","w",encoding="UTF-8")as f:
+                data={
+                    "username":None,
+                    "last_updated":datetime.now().isoformat(),
+                    "profile_summary":None
 
-            }
-            json.dump(data,f)
+                }
+                json.dump(data,f)
 
 
     def conversation_save(self,text:str,vector:list[float],is_assistant:bool):
@@ -263,14 +295,16 @@ class private_database(database):
             if mode=="summary":
                 return_list=[]
                 cur.execute(
-                    "SELECT text, vector,is_assistant FROM interest_records WHERE is_clustered = false")
+                    "SELECT text, vector,is_assistant,timestamp FROM interest_records WHERE is_clustered = false")
                 rows =cur.fetchall()
                 cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
                 for row in rows:
                     if row[2]:
-                        return_list.append(Comment("assistant",row[0],vector_to_float_list(row[1])))
+                        date=datetime.fromisoformat(row[3])
+                        return_list.append(Comment(None,"assistant",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
                     else:
-                        return_list.append(Comment("user",row[0],vector_to_float_list(row[1])))
+                        date=datetime.fromisoformat(row[3])
+                        return_list.append(Comment(get_username(),"user",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
                 return return_list
 
             elif mode=="log":
@@ -280,10 +314,13 @@ class private_database(database):
                     "ORDER BY timestamp DESC, record_id DESC LIMIT 30")
                 rows =cur.fetchall()
                 for row in rows:
+                    #ここでタイムゾーンを標準時にする
                     if row[2]:
-                        return_list.append(Comment("assistant",row[0],vector_to_float_list(row[1]),row[3]))
+                        date=datetime.fromisoformat(row[3])
+                        return_list.append(Comment(None,"assistant",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
                     else:
-                        return_list.append(Comment("user",row[0],vector_to_float_list(row[1]),row[3]))
+                        date=datetime.fromisoformat(row[3])
+                        return_list.append(Comment(get_username(),"user",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
 
                 return return_list
             else:
@@ -369,13 +406,12 @@ class public_database(database):
         if mode=="summary":
             responce=self._get_request_preset("user_comments/summary")
             return_json=responce.json()
-            print(return_json)
             return_list=[]
             for data in return_json:
                 if data["is_assistant"]:
-                    return_list.append(Comment("assistant",data["text"],vector_to_float_list(data["vector"])))
+                    return_list.append(Comment(None,"assistant",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
                 else:
-                    return_list.append(Comment("user",data["text"],vector_to_float_list(data["vector"])))
+                    return_list.append(Comment(get_username(),"user",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
             return return_list
         elif mode=="log":
             responce=self._get_request_preset("user_comments/log")
@@ -383,9 +419,9 @@ class public_database(database):
             return_list=[]
             for data in return_json:
                 if data["is_assistant"]:
-                    return_list.append(Comment("assistant",data["text"],vector_to_float_list(data["vector"]),data["timestamp"]))
+                    return_list.append(Comment(None,"assistant",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
                 else:
-                    return_list.append(Comment("user",data["text"],vector_to_float_list(data["vector"]),data["timestamp"]))
+                    return_list.append(Comment(get_username(),"user",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
             return return_list
 
         else:
@@ -436,21 +472,48 @@ def get_token(db_url:str,web_url:str)->str:
     token=keyring.get_password(service_id,username)
     responce = requests.get(headers={"Authorization": f"Bearer {token}"},url=f"{db_url}/check")
     print(responce.status_code)
+
     if responce.status_code==200:
+        payload = jwt.decode(token, options={"verify_signature": False})
+        user_name = payload.get("name")
+        with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+            data=json.load(f)
+            data["username"]=user_name
+            f.seek(0)
+            json.dump(data,f)
+            f.truncate()
+
         return token
     elif responce.status_code==404:
         raise ValueError("db_urlが間違っています。")
     else:
         token=login(web_url)
         keyring.set_password(service_id,username,token)
+
+        payload = jwt.decode(token, options={"verify_signature": False})
+        user_name = payload.get("name")
+        with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+            data=json.load(f)
+            data["username"]=user_name
+            f.seek(0)
+            json.dump(data,f)
+            f.truncate()
+            
         return token
 
 if __name__=="__main__":
-    db=public_database("https://chapa-api-three.vercel.app","https://commentsite.vercel.app")
-    #db.create_table("aaa")
+    #db=public_database("https://chapa-api-three.vercel.app","https://commentsite.vercel.app")
+    #db=private_database("data/memory.db")
+    print(datetime.fromisoformat('2026-11-08T01:52:25.419633+00:00'))
+    date=datetime.fromisoformat('2026-11-08 01:52:25')
+    tz=timezone.utc
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=tz)
+    print(date)
+    #db.create_table("aaa")2026-11-08T01:52:25.419633+00:00
     #db.conversation_save() これはprompt_analyzeからテストしたほうがいいかも
-    p=db.get_comment("log")
-    print(len(p))
-    print(type(p[0].vector))
+    #p=db.get_comment("log")
+    #print(len(p))
+    #print(type(p[0].vector))
     #db.memory_update()
     #db.search()
