@@ -24,7 +24,7 @@ public class WebSocketScript : MonoBehaviour
     bool isTestMode;
     bool RetryConnect;
     bool DisConnect = false;
-    private async void Start()
+    private void Start()
     {
         _ = Connect();
     }
@@ -194,7 +194,7 @@ public class WebSocketScript : MonoBehaviour
             await Retry();
         }
     }
-    private async void Update()
+    private void Update()
     {
         if (ws != null && ws.State == WebSocketState.Open)
         {

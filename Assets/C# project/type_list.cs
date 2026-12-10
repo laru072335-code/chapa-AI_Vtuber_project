@@ -200,21 +200,6 @@ public class SoundData
 
 }
 
-
-
-public enum MediaType
-{
-    text,
-    image,
-    video,
-    sound,
-    file
-}
-public enum Authority
-{
-    @private,
-    @public
-}
 [MessagePackObject]
 public class Message
 {
@@ -223,17 +208,17 @@ public class Message
     [Key(1)]
     public string content; // コンテンツ 将来は画像データとかも入る
     [Key(2)]
-    public MediaType type; //コンテンツのデータがテキストか画像かなどを指定
+    public string type; //コンテンツのデータがテキストか画像かなどを指定
     [Key(3)]
-    public Authority authority; //権限設定
+    public string authority; //権限設定
     [Key(4)]
     public string? detail;  //細かい権限情報などを送る用、今はnull
     public Message() { }
-    public Message(string user_name, string content, Authority authority)
+    public Message(string user_name, string content, string authority)
     {
         this.user_name = user_name;
         this.content = content;
-        type = MediaType.text;//今はテキストのみ
+        type = "text";//今はテキストのみ
         this.authority = authority;
 
     }

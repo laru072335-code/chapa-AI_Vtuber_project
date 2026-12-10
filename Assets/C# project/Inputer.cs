@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using TMPro;
 using UnityEngine.UI;
 using MessagePack;
-using MessagePack.Formatters;
 
 public class Inputer : MonoBehaviour
 {
@@ -16,9 +15,6 @@ public class Inputer : MonoBehaviour
     [SerializeField] private Button send;//送信用ボタン
     [SerializeField] private string user_name;//送信用ボタン
 
-    [Header("テスト送信設定")]
-    [SerializeField]
-    private string testMessage = "Hello from Inputer";
 
     private void Start()
     {
@@ -47,7 +43,7 @@ public class Inputer : MonoBehaviour
             Debug.LogError("[Inputer] NewWebSocketScript の参照が設定されていません。");
             return;
         }
-        Message message = new Message(user_name, prompt, Authority.@private);
+        Message message = new Message(user_name, prompt, "private");
         byte[] bytes = MessagePackSerializer.Serialize(message);
 
         // 状態（ws_states）を確認

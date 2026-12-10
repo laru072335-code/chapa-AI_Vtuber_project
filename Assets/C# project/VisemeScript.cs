@@ -83,7 +83,7 @@ public class VisemeScript : MonoBehaviour
 
         }
     }
-
+#nullable enable
     public void SetShapeByName(string? shapeName, float value)
     /*
     シェイプキーを名前から指定して、それの値を変更するもの
