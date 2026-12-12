@@ -2,7 +2,7 @@
 データベースに関数操作について個別にクラスにまとめたユーティリティ
 このファイルのクラスを使う際には、init()メソッドを必ず実行していること
 """
-from database_access import private_database,public_database,stream_database
+from database_access import private_database,public_database,stream_database,database
 from type_list import *
 import hdbscan
 import numpy as np
@@ -11,11 +11,10 @@ import json
 import asyncio
 import sys
 import traceback
-from datetime import datetime,timezone
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING,Literal
 from error_handle import run_with_error_handling
 
-if TYPE_CHECKING:# Clusteringクラスの型チェックのため
+if TYPE_CHECKING:# Clusteringの型チェックのため
     import new_LLM
 private_database_instance=None
 public_database_instance=None
@@ -161,17 +160,12 @@ class Get_content():
         self.public_database=public_database_instance
         self.stream_database=stream_database_instance
 
-    def _timestamp_adjust(self,time:str):
-        dt = datetime.fromisoformat(time.replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc)
-    def get_content(self,authority:str):
+    def get_content(self,authority:Literal["private","public","stream"]):
         match authority:
             case "private":
                 comments=self.private_database.get_comment("log")+self.public_database.get_comment("log")
                 latest_30:list[Comment] = sorted(comments, 
-                        key=lambda x: self._timestamp_adjust(x.timestamp), # 辞書やタプルからタイムスタンプの要素を指定
+                        key=lambda x: x.timestamp, # 辞書やタプルからタイムスタンプの要素を指定
                         reverse=True
                     )[:30]
                 return latest_30
@@ -183,7 +177,7 @@ class Get_content():
             case _:
                 raise ValueError("authorityに不明な値があります")
 
-    def get_user_profile(self,authority:str):
+    def get_user_profile(self,authority:Literal["private","public","stream"]):
         """
         ユーザーのプロフィールを取得する。ただし、stream権限の場合は、前回の配信の要約を取得します。
         """
@@ -202,51 +196,75 @@ class Clustering:
     """
     クラスタリング処理についてまとめたもの
     """
-    def _clustering(self,llm:"new_LLM.LLMProvider",data:list[Comment])->list[clustering_result]:
+
+    def _clustering(self,llm:"new_LLM.LLMProvider",data:list[Comment],topics:list[Topic])->list[Topic]:
         """
-        ## クラスタリング(新規作成バージョン)
+        ## クラスタリング
         ベクトルデータを渡すとクラスタリングする
         - llm LLMを内部で使用するためのインスタンスを渡す
-        返り値は、{"topic":summary,"vector":centroid}のリスト
+        - data これからクラスタリングするコメントのリスト
+        - centorid_vctors それぞれのクラスタの平均ベクトル
         """
         return_list=[]
+        labels=[]
         if llm==None:
             raise ValueError("このメソッドを使用する場合はllmの値を入力してください")
-        # Comment.vectorはlist[float]（get_commentで正規化済み）
+        
         if not all(isinstance(i.vector,(list,tuple,np.ndarray)) for i in data):
             raise TypeError("Comment.vectorはlist[float]である必要があります")
         
-        recive_vector=[i.vector for i in data]#ベクトルデータだけをとりだす。
-        vectors=np.array(recive_vector,dtype=np.float32)
+        data_vectors=[i.vector for i in data]#ベクトルデータだけをとりだす。
+        data_ids=[i.record_id for i in data]
+        centroids=[i.vector for i in topics]
+        data_vectors=np.array(data_vectors,dtype=np.float32)
+        centroids=np.array(centroids,dtype=np.float32)
+        data_ids=np.array(data_ids,dtype=np.int64) #計算ではなくdata_ids[labels==lebal]をつかうため
+
+        if  data_vectors.shape[0] <5:
+            print("警告：元となるコメント数が少ないです。")
+            print("このクラスタリング処理を省略します")
+            return []
         
-        if vectors.shape[0] <5:
-            raise ValueError("エラー：元となるコメント数が少ないです。")
-                
-        normalized_vectors = vectors / np.linalg.norm(vectors,axis=1,keepdims=True)
-        clusterer = hdbscan.HDBSCAN(min_cluster_size=5,metric='euclidean',prediction_data=True)
-        labels = clusterer.fit_predict(normalized_vectors) 
-        kind_labels=set(labels)
+        data_normalized = data_vectors / np.linalg.norm(data_vectors,axis=1,keepdims=True)
+        centroids_normalized = centroids / np.linalg.norm(centroids,axis=1,keepdims=True)
+        inner_product=data_normalized  @ centroids_normalized.T
+        mask = (inner_product >= 0.2) & (inner_product <= 0.7)#ノイズでも既存のクラスタにも属さないと思われる要素を探すためのマスク
+        count = int(np.sum(mask))
 
-        for label in kind_labels:
-            if label==-1:
-                continue
-            cluster_vecs = normalized_vectors[labels == label]
-            cluster_items = [comment for comment, l in zip(data, labels) if l == label]
-            centroid = np.mean(cluster_vecs, axis=0)
-            centroid = centroid / np.linalg.norm(centroid)
-            summary=llm.create_summary(cluster_items)
-            return_list.append(clustering_result(summary,centroid.tolist()))
-        return return_list
+        if count > 10:
+            clusterer = hdbscan.HDBSCAN(min_cluster_size=5,metric='euclidean')
+            labels = clusterer.fit_predict(data_normalized) 
 
+            kind_labels=set(labels)
+
+            for label in kind_labels:
+                if label==-1:
+                    continue
+                cluster_vecs =  data_normalized[labels == label]
+                cluster_ids = data_ids[labels ==label]
+                cluster_items = [comment for comment, l in zip(data, labels) if l == label]
+                centroid = np.mean(cluster_vecs, axis=0)
+                centroid = centroid / np.linalg.norm(centroid)
+                summary=llm.create_summary(cluster_items)
+                return_list.append(Topic(summary,centroid.tolist(),cluster_ids.tolist()))
+            
+            if return_list==[]:
+                print("Warning! クラスタリングができなかったので、ユーザー情報が更新されない可能性があります")
+            return return_list
+        else:
+
+    
     def stream_clustering(self,llm:"new_LLM.LLMProvider",stream_id:int,stream_name:str):
         """
         配信データのクラスタリング
         """
         database=stream_database(stream_id)
         data=database.get_comment("summary")
+        topics=database.get_topic(stream_id)
         stream_summary=llm.create_summary(data)
-        clustering_result=self._clustering(llm,data)
-        database.memory_update(stream_id,stream_name,stream_summary,clustering_result)
+        clustering_result=self._clustering(llm,data,topics)
+        if not clustering_result==[]:
+            database.memory_update(stream_name,stream_summary,clustering_result)
 
     def user_clustering(self,llm:"new_LLM.LLMProvider",db_url:str,web_url:str):
         """
@@ -254,19 +272,25 @@ class Clustering:
         """
         database1=public_database(db_url,web_url)
         data=database1.get_comment("summary")
-        clustering_result=self._clustering(llm,data)
-        user_summary=llm.create_summary(data)
-        database1.memory_update(user_summary,clustering_result)
+        topics=database1.get_topic()
+        clustering_result=self._clustering(llm,data,topics)
+        if not clustering_result==[]:
+            user_summary=llm.create_summary(data)
+            database1.memory_update(user_summary,clustering_result)
 
         database2=private_database("data/memory.db")
         data2=database2.get_comment("summary")
         data.extend(data2)
+        topics2=database2.get_topic()
+        topics.extend(topics2)
         user_summary=llm.create_summary(data)
-        clustering_result=self._clustering(llm,data)
-        database2.memory_update(user_summary,clustering_result)
+        clustering_result=self._clustering(llm,data,topics)
+        if not clustering_result==[]:
+            database2.memory_update(user_summary,clustering_result)
 
 if __name__=="__main__":
-    print(internet_access())
+    cluster1=Clustering()
+    print(cluster1.stream_clustering())
     #private_database1=private_database("memory.db")
     #public_database1=public_database("https://chapa-api-three.vercel.app")
     

@@ -7,7 +7,8 @@ import json
 from type_list import *
 import sqlite3
 from supabase import create_client, Client
-from datetime import datetime,timedelta,timezone
+from datetime import datetime,timezone
+from typing import Literal
 import os
 import requests 
 from public_database_login import login
@@ -51,7 +52,7 @@ class database(ABC):
         pass
 
     @abstractmethod
-    def conversation_save(self,user_name:str,text:str,vector:list[float],authority:str):
+    def conversation_save(self,user_name:str,text:str,vector:list[float],authority:Literal["private","public","stream"]):
         """
         会話内容を保存する
         """
@@ -91,11 +92,10 @@ class database(ABC):
         pass
 
     @abstractmethod
-    def get_topic(self,word)->list[str]:
+    def get_topic(self)->list[Topic]:
         """
         最近の会話トピックを返す関数
         streamには存在しない
-
         """
         pass
 
@@ -124,7 +124,7 @@ class stream_database(database):
                 return None
             return responce.data[0]['user_id']
 
-    def conversation_save(self, user_name:str,text:str, vector:list[float], authority:str,is_assistant:bool=False):
+    def conversation_save(self, user_name:str,text:str, vector:list[float], authority:Literal["private","public","stream"],is_assistant:bool=False):
         user_id=self._name_to_id(user_name)
         if is_assistant:
             data={
@@ -156,27 +156,53 @@ class stream_database(database):
            
             for element in data:
                 if element["user_id"]==0:
-                    return_list.append(Comment(None,"assistant",element["text"],vector_to_float_list(element["vector"]),datetime.fromisoformat(element["timestamp"])))
+                    return_list.append(Comment(
+                        int(row["record_id"]),
+                        None,
+                        "assistant",
+                        element["text"],
+                        vector_to_float_list(element["vector"]),
+                        datetime.fromisoformat(element["timestamp"])))
                 else:
                     name=self._id_to_name(element["user_id"])
-                    return_list.append(Comment(name,"user",element["text"],vector_to_float_list(element["vector"]),datetime.fromisoformat(element["timestamp"])))
+                    return_list.append(Comment(
+                        int(row["record_id"]),
+                        name,
+                        "user",
+                        element["text"],
+                        vector_to_float_list(element["vector"]),
+                        datetime.fromisoformat(element["timestamp"])))
+                    
             return return_list
         
         elif mode=="log":
-            response=self.supabase.table("interest_records").select("user_id,text,vector,reply_record_id,timestamp").eq('stream_id',self.stream_id).order('timestamp', desc=True).limit(30).execute()
+            response=self.supabase.table("interest_records").select("record_id,user_id,text,vector,timestamp").eq('stream_id',self.stream_id).order('timestamp', desc=True).limit(30).execute()
 
             for row in response.data:
                 if row["user_id"]==0:
-                    return_list.append(Comment(None,"assistant",row["text"],vector_to_float_list(row["vector"]),datetime.fromisoformat(row["timestamp"])))
+                    return_list.append(Comment(
+                        int(row["record_id"]),
+                        None,
+                        "assistant",
+                        row["text"],
+                        vector_to_float_list(row["vector"]),
+                        datetime.fromisoformat(row["timestamp"])))
                 else:
                     name=self._id_to_name(row["user_id"])
-                    return_list.append(Comment(name,"user",row["text"],vector_to_float_list(row["vector"]),datetime.fromisoformat(row["timestamp"])))
+                    return_list.append(Comment(
+                        int(row["record_id"]),
+                        name,
+                        "user",
+                        row["text"],
+                        vector_to_float_list(row["vector"]),
+                        datetime.fromisoformat(row["timestamp"])))
+                    
             return return_list
 
         else:
             raise ValueError("modeに変な値が入っています。")
 
-    def memory_update(self,stream_name:str,stream_summary:str,topic_data:list[clustering_result]):
+    def memory_update(self,stream_name:str,stream_summary:str,topic_data:list[Topic]):
         data={
                 "stream_id":self.stream_id,
                 "stream_name":stream_name,
@@ -189,6 +215,7 @@ class stream_database(database):
             data.append({
                 "topic":topic.topic,
                 "vector":topic.vector,
+                "record_id_list":topic.record_id_list
             })
 
         self.supabase.table('topic_cluster').insert(data).execute()
@@ -198,9 +225,9 @@ class stream_database(database):
         stremモードにおいては、前の配信の要約を取り出す。（前の配信はstream_idが今の配信から1を引いたものであると仮定する。）
         """
         try:
-            responce=self.supabase.table("streamsummary").select("*").eq('stream_id',self.stream_id-1).execute()
+            responce=self.supabase.table("stream_summary").select("*").eq('stream_id',self.stream_id-1).execute()
             data=responce.data[0] # 一件しか引っかからないはず
-            return Stream_summary(data["summary"],data["created_at"])
+            return Stream_summary(data["stream_name"],data["summary"],data["created_at"])
         except:
             print("警告！！　配信履歴が見つかりませんでした。Noneを返します。")
             return None
@@ -208,8 +235,13 @@ class stream_database(database):
     def search(self):
         raise NotImplementedError
 
-    def get_topic(self):
-        raise NotImplementedError
+    def get_topic(self,stream_id):
+        """
+        今のところクラスタリングクラス以外で使う予定なし
+        """
+        responce=self.supabase.table('topic_history').select("topics,vector,created_at").eq("stream_id",stream_id).execute()
+        data=responce.data
+        return [Topic(element["topics"],vector_to_float_list(element["vector"]))for element in data]
         
 class private_database(database):
     """
@@ -253,6 +285,7 @@ class private_database(database):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             topic TEXT NOT NULL,
             vector BLOB NOT NULL,
+            record_id_list BLOB NOT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
             """)
             self.conn.commit()
@@ -274,19 +307,19 @@ class private_database(database):
             cur.execute("INSERT INTO interest_records (text,vector,is_assistant) VALUES (?,?,?)", (text, vector_bytes,is_assistant))
             self.conn.commit()
     
-    def memory_update(self,user_summary:str,topic_data:list[clustering_result]):
+    def memory_update(self,user_summary:str,topic_data:list[Topic]):
         with self._lock:
             cur=self.conn.cursor()
             with open("data/userprofile.json","r+",encoding="UTF-8")as f:
                 data=json.load(f)
                 data["profile_summary"]=user_summary
-                data["last_updated"]=datetime.datetime.now().isoformat()
+                data["last_updated"]=datetime.now().isoformat()
                 f.seek(0)
                 json.dump(data,f)
                 f.truncate()
-            data = [(topics.topic, np.array(topics.vector, dtype=np.float32).tobytes())
+            data = [(topics.topic, np.array(topics.vector, dtype=np.float32).tobytes(),np.array(topics.record_id_list,dtype=np.int64).tobytes())
                     for topics in topic_data]
-            cur.executemany("INSERT INTO topic_history (topic, vector) VALUES (?, ?)",data)
+            cur.executemany("INSERT INTO topic_history (topic, vector, record_id_list) VALUES (?, ?, ?)",data)
             self.conn.commit()
 
     def get_comment(self,mode:str)->list[Comment]:
@@ -295,32 +328,56 @@ class private_database(database):
             if mode=="summary":
                 return_list=[]
                 cur.execute(
-                    "SELECT text, vector,is_assistant,timestamp FROM interest_records WHERE is_clustered = false")
+                    "SELECT record_id,text, vector,is_assistant,timestamp FROM interest_records WHERE is_clustered = false")
                 rows =cur.fetchall()
                 cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
                 for row in rows:
-                    if row[2]:
-                        date=datetime.fromisoformat(row[3])
-                        return_list.append(Comment(None,"assistant",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
+                    if row[3]:
+                        date=datetime.fromisoformat(row[4])
+                        return_list.append(Comment(
+                            int(row[0]),
+                            None,
+                            "assistant",
+                            row[1],
+                            vector_to_float_list(row[2]),
+                            self._time_adjust(date)))
                     else:
-                        date=datetime.fromisoformat(row[3])
-                        return_list.append(Comment(get_username(),"user",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
+                        date=datetime.fromisoformat(row[4])
+                        return_list.append(Comment(
+                            int(row[0]),
+                            get_username(),
+                            "user",
+                            row[1],
+                            vector_to_float_list(row[2]),
+                            self._time_adjust(date)))
                 return return_list
 
             elif mode=="log":
                 return_list=[]
                 cur.execute(
-                    "SELECT text, vector,is_assistant,timestamp FROM interest_records "
+                    "SELECT record_id,text, vector,is_assistant,timestamp FROM interest_records "
                     "ORDER BY timestamp DESC, record_id DESC LIMIT 30")
                 rows =cur.fetchall()
                 for row in rows:
                     #ここでタイムゾーンを標準時にする
-                    if row[2]:
-                        date=datetime.fromisoformat(row[3])
-                        return_list.append(Comment(None,"assistant",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
+                    if row[3]:
+                        date=datetime.fromisoformat(row[4])
+                        return_list.append(Comment(
+                            int(row[0]),
+                            None,
+                            "assistant",
+                            row[1],
+                            vector_to_float_list(row[2]),
+                            self._time_adjust(date)))
                     else:
-                        date=datetime.fromisoformat(row[3])
-                        return_list.append(Comment(get_username(),"user",row[0],vector_to_float_list(row[1]),self._time_adjust(date)))
+                        date=datetime.fromisoformat(row[4])
+                        return_list.append(Comment(
+                            int(row[0]),
+                            get_username(),
+                            "user",
+                            row[1],
+                            vector_to_float_list(row[2]),
+                            self._time_adjust(date)))
 
                 return return_list
             else:
@@ -332,7 +389,12 @@ class private_database(database):
             return Profile(data["profile_summary"],data["last_updated"])
 
     def get_topic(self):
-        raise NotImplementedError
+        with self._lock:
+            cur=self.conn.cursor()
+            cur.execute("SELECT topics,vector,created_at FROM topic_history")
+            rows =cur.fetchall()
+        return [Topic(row[0],vector_to_float_list(row[1]))for row in rows]
+            
 
     def search(self):
         pass
@@ -371,7 +433,7 @@ class public_database(database):
         return response
 
 
-    def conversation_save(self,text:str,vector:list[float],authority:str,reply_id:int):
+    def conversation_save(self,text:str,vector:list[float],authority:Literal["private","public","stream"],reply_id:int):
         """
         会話内容を保存するがどれがどれに対する返信かわかるようにn番目に保存したことを返り値として返す。
         """
@@ -397,8 +459,12 @@ class public_database(database):
                                 })
             return int(responce.json())
     
-    def memory_update(self,user_summary:str,topic_data:list[clustering_result]):
-        payload=[{"topic":t.topic,"vector":t.vector} for t in topic_data]
+    def memory_update(self,user_summary:str,topic_data:list[Topic]):
+        payload=[
+            {"topic":t.topic,
+             "vector":t.vector,
+             "record_id_list":t.record_id_list
+            } for t in topic_data]
         self._post_request_preset("user_topic_save",json=payload)
         self._post_request_preset("user_profile_update",json={"profile_summary":user_summary})
     
@@ -409,19 +475,45 @@ class public_database(database):
             return_list=[]
             for data in return_json:
                 if data["is_assistant"]:
-                    return_list.append(Comment(None,"assistant",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
+                    return_list.append(Comment(
+                        int(data["record_id"]),
+                        None,
+                        "assistant",
+                        data["text"],
+                        vector_to_float_list(data["vector"]),
+                        datetime.fromisoformat(data["timestamp"])))
                 else:
-                    return_list.append(Comment(get_username(),"user",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
+                    return_list.append(Comment(
+                        int(data["record_id"]),
+                        get_username(),
+                        "user",
+                        data["text"],
+                        vector_to_float_list(data["vector"]),
+                        datetime.fromisoformat(data["timestamp"])))
             return return_list
+        
         elif mode=="log":
             responce=self._get_request_preset("user_comments/log")
             return_json=responce.json()
             return_list=[]
             for data in return_json:
                 if data["is_assistant"]:
-                    return_list.append(Comment(None,"assistant",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
+                    return_list.append(Comment(
+                        int(data["record_id"]),
+                        None,
+                        "assistant",
+                        data["text"],
+                        vector_to_float_list(data["vector"]),
+                        datetime.fromisoformat(data["timestamp"])))
                 else:
-                    return_list.append(Comment(get_username(),"user",data["text"],vector_to_float_list(data["vector"]),datetime.fromisoformat(data["timestamp"])))
+                    return_list.append(Comment(
+                        int(data["record_id"]),
+                        get_username(),
+                        "user",
+                        data["text"],
+                        vector_to_float_list(data["vector"]),
+                        datetime.fromisoformat(data["timestamp"])))
+                    
             return return_list
 
         else:
@@ -429,25 +521,24 @@ class public_database(database):
 
     def get_profile(self):
         responce=self._get_request_preset("get_profile")
-        data=responce.data
+        data=responce.json()
         try:
             return Profile(data["profile_summary"],data["last_updated"])
         except:
             print("ユーザーのプロフィールを取得できませんでした。Noneを返します。")
             return None
 
-    def get_topic(self,mode):
+    def get_topic(self,stream_id=0):
         """
-        - mode "user"か"stream"を入力して、userのトピック検索かstreamのトピック検索を分ける
+        - stream_idを入力すると指定の配信のユーザーのトピックを取得できる・
         """
-        if mode=="user":
-            self._post_request_preset()
-        elif mode=="stream":
-            self._post_request_preset()
-        else:
-            print("modeに変な値が入っています。Noneを返します。")
+        responce=self._post_request_preset("get_topic",{"stream_id":stream_id})
+        data=responce.json()
+        try:
+            return [Topic(element["topics"],vector_to_float_list(element["vector"]))for element in data]
+        except:
+            print("トピックを取得できませんでした。Noneを返します。")
             return None
-
 
     def search(self,mode):
         """
