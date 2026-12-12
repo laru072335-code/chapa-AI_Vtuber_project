@@ -215,26 +215,28 @@ class Clustering:
         
         data_vectors=[i.vector for i in data]#ベクトルデータだけをとりだす。
         data_ids=[i.record_id for i in data]
-        centroids=[i.vector for i in topics]
         data_vectors=np.array(data_vectors,dtype=np.float32)
-        centroids=np.array(centroids,dtype=np.float32)
         data_ids=np.array(data_ids,dtype=np.int64) #計算ではなくdata_ids[labels==lebal]をつかうため
+        data_normalized = data_vectors / np.linalg.norm(data_vectors,axis=1,keepdims=True)
+        if topics:
+            centroids=[i.vector for i in topics]
+            centroids=np.array(centroids,dtype=np.float32)
+            centroids_normalized = centroids / np.linalg.norm(centroids,axis=1,keepdims=True)
+            inner_product=data_normalized  @ centroids_normalized.T
+            mask = (inner_product >= 0.2) & (inner_product <= 0.7)#ノイズでも既存のクラスタにも属さないと思われる要素を探すためのマスク
+            count = int(np.sum(mask))
+        else:
+            count= 999#クラスタリングを必ず行う
 
         if  data_vectors.shape[0] <5:
             print("警告：元となるコメント数が少ないです。")
             print("このクラスタリング処理を省略します")
             return []
         
-        data_normalized = data_vectors / np.linalg.norm(data_vectors,axis=1,keepdims=True)
-        centroids_normalized = centroids / np.linalg.norm(centroids,axis=1,keepdims=True)
-        inner_product=data_normalized  @ centroids_normalized.T
-        mask = (inner_product >= 0.2) & (inner_product <= 0.7)#ノイズでも既存のクラスタにも属さないと思われる要素を探すためのマスク
-        count = int(np.sum(mask))
-
         if count > 10:
             clusterer = hdbscan.HDBSCAN(min_cluster_size=5,metric='euclidean')
             labels = clusterer.fit_predict(data_normalized) 
-
+            print(labels)
             kind_labels=set(labels)
 
             for label in kind_labels:
@@ -252,7 +254,8 @@ class Clustering:
                 print("Warning! クラスタリングができなかったので、ユーザー情報が更新されない可能性があります")
             return return_list
         else:
-
+            #とりあえずなにもしない閾値によっても挙動が変わると思うので
+            return []
     
     def stream_clustering(self,llm:"new_LLM.LLMProvider",stream_id:int,stream_name:str):
         """
@@ -270,23 +273,29 @@ class Clustering:
         """
         ユーザーデータのクラスタリング
         """
+        topics=None
         database1=public_database(db_url,web_url)
         data=database1.get_comment("summary")
-        topics=database1.get_topic()
-        clustering_result=self._clustering(llm,data,topics)
-        if not clustering_result==[]:
-            user_summary=llm.create_summary(data)
-            database1.memory_update(user_summary,clustering_result)
+        if data:
+            topics=database1.get_topic()
+            clustering_result=self._clustering(llm,data,topics)
+            if not clustering_result==[]:
+                user_summary=llm.create_summary(data)
+                database1.memory_update(user_summary,clustering_result)
 
         database2=private_database("data/memory.db")
         data2=database2.get_comment("summary")
         data.extend(data2)
-        topics2=database2.get_topic()
-        topics.extend(topics2)
-        user_summary=llm.create_summary(data)
-        clustering_result=self._clustering(llm,data,topics)
-        if not clustering_result==[]:
-            database2.memory_update(user_summary,clustering_result)
+        if data:
+            topics2=database2.get_topic()
+            if topics:
+                topics.extend(topics2)
+            else:
+                topics=topics2
+            user_summary=llm.create_summary(data)
+            clustering_result=self._clustering(llm,data,topics)
+            if not clustering_result==[]:
+                database2.memory_update(user_summary,clustering_result)
 
 if __name__=="__main__":
     cluster1=Clustering()

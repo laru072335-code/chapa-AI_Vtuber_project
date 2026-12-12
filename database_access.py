@@ -391,7 +391,7 @@ class private_database(database):
     def get_topic(self):
         with self._lock:
             cur=self.conn.cursor()
-            cur.execute("SELECT topics,vector,created_at FROM topic_history")
+            cur.execute("SELECT topic,vector,created_at FROM topic_history")
             rows =cur.fetchall()
         return [Topic(row[0],vector_to_float_list(row[1]))for row in rows]
             

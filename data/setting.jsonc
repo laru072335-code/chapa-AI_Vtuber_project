@@ -10,7 +10,7 @@
     "SoundEngine": "voicevox", //音声合成をどのツールで動かすかを指定
     "SoundEngine_path": "", //Mac以外の場合で必要なvoicevoxのパス名
     "Input_type": "Unity", //何の種類のinputを使用するのかを指定するものです。(Socialstream、Discord、Unity、Streamが使用できます。
-    "DB_API": "https://chapa-8sks4ddai-chapa3.vercel.app", //ネット上のデータベースにアクセスするためのURLを指定する
+    "DB_API": " https://chapa-6dmlu286b-chapa3.vercel.app", //ネット上のデータベースにアクセスするためのURLを指定する
     "WEB_URL": "https://commentsite.vercel.app", //ログイン処理などをしているサイト（コメントサイトのURL）
     "stream_id": "", //配信モードで動かす時に必要な配信を区別するためのid 0はとして認識されない。
     "stream_name": ""

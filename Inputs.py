@@ -85,6 +85,9 @@ class Discord_input(Input_format):
 class Unity_input(Input_format):
     def __init__(self,unity_q:asyncio.Queue):
         self.unity_q=unity_q
+        with open("data/userprofile.json","r",encoding="UTF-8")as f:
+            data=json.load(f)
+            self.username=data["username"]
 
     async def latest_get_comment(self,*out_q : asyncio.Queue[Message]):
         byte = await self.unity_q.get()
@@ -99,7 +102,7 @@ class Unity_input(Input_format):
             print(message)
 
             for q in out_q:
-                await q.put(Message(user_name=message[0],content=message[1],type=message[2],authority=message[3],detail=message[4]))
+                await q.put(Message(user_name=self.username,content=message[1],type=message[2],authority=message[3],detail=message[4]))
 
     async def is_ready(self):
         """
