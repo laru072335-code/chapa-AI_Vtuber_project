@@ -13,9 +13,11 @@ public class Inputer : MonoBehaviour
     [SerializeField] private TMP_InputField inputField;//input
 
     [SerializeField] private Button send;//送信用ボタン
-    [SerializeField] private string user_name;//送信用ボタン
+
+    [SerializeField] private TMP_Dropdown dropdown;
 
     private bool isSending = false;
+    private string mode;
 
 
     private void Start()
@@ -31,9 +33,17 @@ public class Inputer : MonoBehaviour
         isSending = true;
         try
         {
+            if (dropdown.value == 0)// privateが0
+            {
+                mode = "private";
+            }
+            else
+            {
+                mode = "public";
+            }
             string prompt = inputField.text;
             inputField.text = "";
-            await SendInputMessage(prompt);
+            await SendInputMessage(prompt, mode);
             inputField.ActivateInputField();
         }
         finally
@@ -45,14 +55,14 @@ public class Inputer : MonoBehaviour
     /// <summary>
     /// WebSocketの状態を確認した上でメッセージを送信するメソッド
     /// </summary>
-    public async Task SendInputMessage(string prompt)
+    public async Task SendInputMessage(string prompt, string mode)
     {
         if (webSocketScript == null)
         {
             Debug.LogError("[Inputer] NewWebSocketScript の参照が設定されていません。");
             return;
         }
-        Message message = new Message(user_name, prompt, "private");
+        Message message = new Message(prompt, mode);
         byte[] bytes = MessagePackSerializer.Serialize(message);
 
         // 状態（ws_states）を確認

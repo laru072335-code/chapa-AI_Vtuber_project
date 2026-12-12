@@ -204,19 +204,16 @@ public class SoundData
 public class Message
 {
     [Key(0)]
-    public string user_name; // ユーザーの名前
-    [Key(1)]
     public string content; // コンテンツ 将来は画像データとかも入る
-    [Key(2)]
+    [Key(1)]
     public string type; //コンテンツのデータがテキストか画像かなどを指定
-    [Key(3)]
+    [Key(2)]
     public string authority; //権限設定
-    [Key(4)]
+    [Key(3)]
     public string? detail;  //細かい権限情報などを送る用、今はnull
     public Message() { }
-    public Message(string user_name, string content, string authority)
+    public Message(string content, string authority)
     {
-        this.user_name = user_name;
         this.content = content;
         type = "text";//今はテキストのみ
         this.authority = authority;
