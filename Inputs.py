@@ -12,7 +12,7 @@ import msgpack
 
 class Input_format(ABC):
     @abstractmethod
-    def __init__(self,authority:str,stream_id:int=False):
+    def __init__(self,authority:Literal["private","public","stream"],stream_id:int=False):
         """
         特殊な場合を除き、public かprivateかstreamで指定する
         """

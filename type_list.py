@@ -91,6 +91,7 @@ class Comment:
     """
     database_accessでコメント（ユーザー)
     """
+    record_id:int
     user_name:str | None
     role:Literal["none","user","assistant","system"] #ない場合は明示的にNoneにする。
     text:str
@@ -98,12 +99,13 @@ class Comment:
     timestamp:datetime
 
 @dataclass
-class clustering_result:
+class Topic:
     """
     database_accessのclusteringのクラスタの結果
     """
     topic:str
     vector:list[float]
+    record_id_list:list[int]
 
 @dataclass
 class Profile:
@@ -117,5 +119,6 @@ class Stream_summary:
     """
     配信の要約を取得
     """
+    stream_name:str
     stream_summary:str
     created_at:str

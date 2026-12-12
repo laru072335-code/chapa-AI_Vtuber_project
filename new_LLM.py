@@ -62,8 +62,8 @@ class LLMProvider():
                 }
             elif isinstance(self.profile,Stream_summary):
                 profile={
-                    "stream_name": "string",
-                    "summary": "string"
+                    "stream_name": self.profile.stream_name,
+                    "summary": self.profile.stream_summary
                 }
             else:
                 print("プロフィールなどの事前情報を取得できませんでした。")
