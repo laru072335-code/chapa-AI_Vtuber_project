@@ -304,6 +304,7 @@ class private_database(database):
     def memory_update(self,user_summary:str,topic_data:list[Topic]):
         with self._lock:
             cur=self.conn.cursor()
+            cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
             with open("data/userprofile.json","r+",encoding="UTF-8")as f:
                 data=json.load(f)
                 data["profile_summary"]=user_summary
@@ -324,7 +325,6 @@ class private_database(database):
                 cur.execute(
                     "SELECT record_id,text, vector,is_assistant,timestamp FROM interest_records WHERE is_clustered = false")
                 rows =cur.fetchall()
-                cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
                 for row in rows:
                     if row[3]:
                         date=datetime.fromisoformat(row[4])
@@ -527,7 +527,8 @@ class public_database(database):
 
     def get_topic(self,stream_id=0):
         """
-        - stream_idを入力すると指定の配信のユーザーのトピックを取得できる・
+        - stream_idを入力すると指定の配信のユーザーのトピックを取得できる
+        - 0の場合、指定しないことを意味する
         """
         responce=self._post_request_preset("get_topic",{"stream_id":stream_id})
         data=responce.json()
