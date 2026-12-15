@@ -102,7 +102,7 @@ class Unity_input(Input_format):
             print(message)
 
             for q in out_q:
-                await q.put(Message(user_name=self.username,content=message[1],type=message[2],authority=message[3],detail=message[4]))
+                await q.put(Message(user_name=self.username,content=message[0],type=message[1],authority=message[2],detail=message[3]))
 
     async def is_ready(self):
         """

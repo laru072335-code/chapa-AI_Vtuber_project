@@ -52,7 +52,7 @@ class database(ABC):
         pass
 
     @abstractmethod
-    def conversation_save(self,user_name:str,text:str,vector:list[float],authority:Literal["private","public","stream"]):
+    def conversation_save(self,user_name:str,text:str,vector:list[float],authority:Literal["private","public","stream"],detail:str):
         """
         会話内容を保存する
         """
@@ -124,14 +124,15 @@ class stream_database(database):
                 return None
             return responce.data[0]['user_id']
 
-    def conversation_save(self, user_name:str,text:str, vector:list[float], authority:Literal["private","public","stream"],is_assistant:bool=False):
+    def conversation_save(self, user_name:str,text:str, vector:list[float], authority:Literal["private","public","stream"],detail:str,is_assistant:bool=False):
         user_id=self._name_to_id(user_name)
         if is_assistant:
             data={
                     "user_id":0,
                     "text":text,
                     "vector":vector,
-                    "authority":authority
+                    "authority":authority,
+                    "detail":detail
                 }
             self.supabase.table('interest_records').insert(data).execute()
         
@@ -140,7 +141,8 @@ class stream_database(database):
                 "user_id":user_id,
                 "text":text,
                 "vector":vector,
-                "authority":authority
+                "authority":authority,
+                "detail":detail
             }
             self.supabase.table('interest_records').insert(data).execute()
         else:
@@ -278,7 +280,8 @@ class private_database(database):
             text TEXT NOT NULL,
             vector BLOB,
             is_clustered BOOL DEFAULT FALSE,
-            is_assistant BOOL NOT NULL);
+            is_assistant BOOL NOT NULL,
+            detail TEXT);
                 """)
             cur.execute("""
             CREATE TABLE IF NOT EXISTS topic_history (
@@ -289,22 +292,13 @@ class private_database(database):
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
             """)
             self.conn.commit()
-        if not os.path.isfile("data/userprofile.json"):
-            with open("data/userprofile.json","w",encoding="UTF-8")as f:
-                data={
-                    "username":None,
-                    "last_updated":datetime.now().isoformat(),
-                    "profile_summary":None
+            _create_user_profile()
 
-                }
-                json.dump(data,f)
-
-
-    def conversation_save(self,text:str,vector:list[float],is_assistant:bool):
+    def conversation_save(self,text:str,vector:list[float],is_assistant:bool,detail:str):
         vector_bytes = np.array(vector, dtype=np.float32).tobytes()
         with self._lock:
             cur=self.conn.cursor()
-            cur.execute("INSERT INTO interest_records (text,vector,is_assistant) VALUES (?,?,?)", (text, vector_bytes,is_assistant))
+            cur.execute("INSERT INTO interest_records (text,vector,is_assistant,detail) VALUES (?,?,?,?)", (text, vector_bytes,is_assistant,detail))
             self.conn.commit()
     
     def memory_update(self,user_summary:str,topic_data:list[Topic]):
@@ -433,7 +427,7 @@ class public_database(database):
         return response
 
 
-    def conversation_save(self,text:str,vector:list[float],authority:Literal["private","public","stream"],reply_id:int):
+    def conversation_save(self,text:str,vector:list[float],authority:Literal["private","public","stream"],reply_id:int,detail:str):
         """
         会話内容を保存するがどれがどれに対する返信かわかるようにn番目に保存したことを返り値として返す。
         """
@@ -445,7 +439,8 @@ class public_database(database):
                         "text": text,
                         "vector":vector ,
                         "authority": authority,
-                        "reply_id":reply_id
+                        "reply_id":reply_id,
+                        "detail":detail
                         })
             return None
         else:
@@ -455,8 +450,10 @@ class public_database(database):
                                 "text": text,
                                 "vector":vector ,
                                 "authority": authority,
-                                "reply_id":None
+                                "reply_id":None,
+                                "detail":detail
                                 })
+            print(responce.json())
             return int(responce.json())
     
     def memory_update(self,user_summary:str,topic_data:list[Topic]):
@@ -567,14 +564,16 @@ def get_token(db_url:str,web_url:str)->str:
     if responce.status_code==200:
         payload = jwt.decode(token, options={"verify_signature": False})
         user_name = payload.get("name")
+        if not os.path.exists("data/userprofile.json") :
+            _create_user_profile()
         with open("data/userprofile.json","r+",encoding="UTF-8")as f:
             data=json.load(f)
             data["username"]=user_name
             f.seek(0)
             json.dump(data,f)
             f.truncate()
-
         return token
+
     elif responce.status_code==404:
         raise ValueError("db_urlが間違っています。")
     else:
@@ -591,6 +590,16 @@ def get_token(db_url:str,web_url:str)->str:
             f.truncate()
             
         return token
+    
+def _create_user_profile():
+    if not os.path.isfile("data/userprofile.json"):
+        with open("data/userprofile.json","w",encoding="UTF-8")as f:
+            data={
+                "username":None,
+                "last_updated":datetime.now().isoformat(),
+                "profile_summary":None
+                  }
+            json.dump(data,f)
 
 if __name__=="__main__":
     #db=public_database("https://chapa-api-three.vercel.app","https://commentsite.vercel.app")

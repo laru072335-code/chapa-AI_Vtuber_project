@@ -75,7 +75,8 @@ class Save_anythings():
                             self.private_database.conversation_save,
                             data.content,
                             vector,
-                            True
+                            True,
+                            data.detail
                         )
                     else:
                         await loop.run_in_executor(
@@ -84,7 +85,8 @@ class Save_anythings():
                             self.private_database.conversation_save,
                             data.content,
                             vector,
-                            False
+                            False,
+                            data.detail
                         )
                 case "public":
                     if data.is_assistant:
@@ -97,7 +99,8 @@ class Save_anythings():
                                 data.content,
                                 vector,
                                 data.authority,
-                                save_id
+                                save_id,
+                                data.detail
                             )
                         else:
                             raise ValueError("assistantの回答は必ずuserの回答の後にDBに保存する必要があります")
@@ -109,7 +112,8 @@ class Save_anythings():
                             data.content,
                             vector,
                             data.authority,
-                            False
+                            False,
+                            data.detail
                         )
                         await self.save_id.put(temp)
 
@@ -123,6 +127,7 @@ class Save_anythings():
                                 data.content,
                                 vector,
                                 data.authority,
+                                data.detail,
                                 True
                             )
                     else:
@@ -133,7 +138,8 @@ class Save_anythings():
                             data.user_name,
                             data.content,
                             vector,
-                            data.authority
+                            data.authority,
+                            data.detail
                         )
 
                 case _:
@@ -236,7 +242,7 @@ class Clustering:
         if count > 10:
             clusterer = hdbscan.HDBSCAN(min_cluster_size=5,metric='euclidean')
             labels = clusterer.fit_predict(data_normalized) 
-            print(labels)
+            #print(labels)
             kind_labels=set(labels)
 
             for label in kind_labels:
