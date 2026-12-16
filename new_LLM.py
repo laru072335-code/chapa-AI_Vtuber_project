@@ -53,6 +53,7 @@ class LLMProvider():
         """
         profile={}
         while True:
+            profile={}
             prompt = await in_q.get()
             self.profile=self.get_content.get_user_profile(prompt.authority)  
             if isinstance(self.profile,Profile):

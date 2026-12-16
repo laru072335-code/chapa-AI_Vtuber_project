@@ -122,9 +122,9 @@ class stream_database(database):
             if responce.data==[]:
                 print("警告!!そのユーザーはユーザー登録していません。")
                 return None
-            return responce.data[0]['user_id']
+            return responce.data[0]['user_name']
 
-    def conversation_save(self, user_name:str,text:str, vector:list[float], authority:Literal["private","public","stream"],detail:str,is_assistant:bool=False):
+    def conversation_save(self, user_name:str,text:str, vector:list[float], authority:Literal["private","public","stream"],detail:int,is_assistant:bool=False):
         user_id=self._name_to_id(user_name)
         if is_assistant:
             data={
@@ -152,14 +152,14 @@ class stream_database(database):
 
         return_list=[]
         if mode=="summary":
-            response=self.supabase.table('interest_records').select("user_id,text,vector,timestamp").eq('stream_id',self.stream_id).execute()
-            self.supabase.table('interest_records').update({"is_clustered":True}).eq('stream_id',self.stream_id).execute()
+            response=self.supabase.table('interest_records').select("record_id,user_id,text,vector,timestamp").eq('detail',self.stream_id).execute()
+            self.supabase.table('interest_records').update({"is_clustered":True}).eq('detail',self.stream_id).execute()
             data=response.data
            
             for element in data:
                 if element["user_id"]==0:
                     return_list.append(Comment(
-                        int(row["record_id"]),
+                        int(element["record_id"]),
                         None,
                         "assistant",
                         element["text"],
@@ -168,7 +168,7 @@ class stream_database(database):
                 else:
                     name=self._id_to_name(element["user_id"])
                     return_list.append(Comment(
-                        int(row["record_id"]),
+                        int(element["record_id"]),
                         name,
                         "user",
                         element["text"],
@@ -178,7 +178,7 @@ class stream_database(database):
             return return_list
         
         elif mode=="log":
-            response=self.supabase.table("interest_records").select("record_id,user_id,text,vector,timestamp").eq('stream_id',self.stream_id).order('timestamp', desc=True).limit(30).execute()
+            response=self.supabase.table("interest_records").select("record_id,user_id,text,vector,timestamp").eq('detail',self.stream_id).order('timestamp', desc=True).limit(30).execute()
 
             for row in response.data:
                 if row["user_id"]==0:
@@ -227,7 +227,7 @@ class stream_database(database):
         stremモードにおいては、前の配信の要約を取り出す。（前の配信はstream_idが今の配信から1を引いたものであると仮定する。）
         """
         try:
-            responce=self.supabase.table("stream_summary").select("*").eq('stream_id',self.stream_id-1).execute()
+            responce=self.supabase.table("stream_summary").select("*").eq('detail',self.stream_id-1).execute()
             data=responce.data[0] # 一件しか引っかからないはず
             return Stream_summary(data["stream_name"],data["summary"],data["created_at"])
         except:
