@@ -62,6 +62,7 @@ async function Login() {
         const resComplete = await fetch(`${BaseURL}/end_login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({ username, credential: asseResp })
         });
         const result = await resComplete.json();
@@ -70,23 +71,21 @@ async function Login() {
             // --- 【追加】アプリからのリダイレクト URI があるか確認 ---
             const urlParams = new URLSearchParams(window.location.search);
             const redirectUri = urlParams.get('redirect_uri');
-            const token = encodeURIComponent(result)
 
             if (redirectUri) {
                 // 安全のため localhost / 127.0.0.1 のみリダイレクトを許可
                 const parsedUrl = new URL(redirectUri);
-                if (parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1') {
-                    // Pythonアプリのローカルサーバーへトークン付きでリダイレクト
-                    const separator = redirectUri.includes('?') ? '&' : '?';
-                    window.location.href = `${redirectUri}${separator}token=${token}`;
+                if ((parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1') && parsedUrl.pathname === "/callback") {
+                    const rawToken = typeof result === "string" ? result : result.token;
+                    const token = encodeURIComponent(rawToken);
+
+                    // クエリ(?token=)ではなくフラグメント(#token=)にしてアクセスログへの記録を抑える
+                    const targetUrl = new URL(redirectUri);
+                    targetUrl.hash = `token=${token}`;
+                    window.location.href = targetUrl.toString();
                     return;
                 }
             } else {
-                const date = new Date();
-                date.setTime(date.getTime() + (30 * 60 * 1000));
-                const expires = "; expires=" + date.toUTCString();
-                console.log(result);
-                document.cookie = `key=${token}${expires}; path=/; SameSite=Lax`;
                 //statusEl.innerHTML = "<span style='color: green;'>🎉 ログイン成功！ " + result.message + "</span>";
             }
         } else {
