@@ -6,7 +6,6 @@ platforms = ["osx-arm64", "win-64","linux-64"]
 
 [dependencies]
 python = "3.13.*"
-python-dateutil = "<3.0.0"
 onnx = "*" #一応、動かなかったらこれ指定">=1.21.0,<2"
 onnxscript = "*" #一応、動かなかったらこれ指定">=0.7.0,<0.8"
 #zig="*" #Mac以外でおそらく必要
@@ -14,13 +13,12 @@ onnxscript = "*" #一応、動かなかったらこれ指定">=0.7.0,<0.8"
 
 [pypi-dependencies]
 numpy="*"
-litellm=">= 1.100.4"
+litellm="*"
 tokenizers = "*"
 hdbscan="*"
 certifi="*"
 msgpack-python = "*" 
 httpx = "*"
-filelock=">=4.2.1"
 websockets = "*"
 soundfile = "*"
 onnxruntime = "*"
@@ -43,8 +41,8 @@ transformers = "*"
 Pillow="*"
 torchvision="*"
 huggingface_hub="*"
-pytest-cov = ">=7.1.0, <8"
-mutmut = ">=3.8.1, <4"
+pytest-cov = "*"
+mutmut = "*"
 
 
 [feature.test.dependencies]
@@ -57,8 +55,7 @@ nuitka = "*" # Nuitka自体はPyPI版が最も追従が早い
 
 [feature.license-pip.pypi-dependencies]
 #ライセンス表示のためにpypiに全てのライブラリを集める。ほぼ[dependencies]と同じになる。
-pip-licenses = "*"
-python-dateutil = "<3.0.0"
+pip-licenses = "<6.0.2"
 onnx = "*" #一応、動かなかったらこれ指定">=1.21.0,<2"
 onnxscript = "*" #一応、動かなかったらこれ指定">=0.7.0,<0.8"
 #zig="*" #Mac以外でおそらく必要
@@ -74,7 +71,7 @@ license=["build","license-pip"]
 
 [tasks]
 
-build-app = { cmd = "python -m nuitka --standalone --plugin-enable=numpy --nofollow-import-to=pygments --jobs=-1 --include-data-dir=data=data --include-package=websockets chapa_core.py", default-environment = "build-env"}
+build-app = { cmd = "arch -arm64 python -m nuitka --standalone --nofollow-import-to=pygments --jobs=-1 --include-data-dir=data=data --include-package=websockets --include-package=litellm --include-package-data=litellm --disable-cache=ccache chapa_core.py", default-environment = "build-env"}
 
 build-app-windows={ cmd = "python -m nuitka --zig --standalone --plugin-enable=numpy --nofollow-import-to=pygments --jobs=-1 --include-data-dir=data=data  --include-package=websockets --include-package=encodings chapa_core.py", default-environment = "build-env"}
 #zigをいれてコンパイル
@@ -91,7 +88,7 @@ coverage={ cmd ="pytest --cov=. --cov-report=term-missing --cov-report=html:cove
 mutation-test={ cmd ="mutmut run",env = { KMP_DUPLICATE_LIB_OK = "TRUE" }}
 check="ruff check"
 comment="python comments_test.py"
-license={cmd="pip-licenses --with-license-file --format=plain-vertical --output-file LICENSE.txt && python clean_license_file.py",default-environment = "license"}
+license={cmd="pip-licenses --with-license-files --format=plain-vertical --output-file LICENSE.txt && python clean_license_file.py",default-environment = "license"}
 
 
 #pixi install

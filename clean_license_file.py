@@ -5,11 +5,10 @@ pixi licenseにて実行される
 import os
 
 def main():
-    target_file = "data/LICENSE.txt"
+    target_file = "LICENSE.txt"
     if not os.path.exists(target_file):
         print(f"Error: {target_file} not found.")
         return
-
     current_dir = os.getcwd() + os.sep
     with open(target_file, "r", encoding="utf-8") as f:
         content = f.read()
