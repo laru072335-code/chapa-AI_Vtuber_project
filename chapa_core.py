@@ -124,7 +124,7 @@ async def main():
             server=unityserver(unity_recive_queue)
             inputer=Inputs.Unity_input(unity_recive_queue)
             if platform=="win":
-                booting_and_shutdown.Window_open_other_app("virtual Roid_0.2.exe")
+                booting_and_shutdown.Window_open_other_app("data/UnityInput.exe")
             else:
                 booting_and_shutdown.Mac_open_other_app("UnityInput.app")
 
