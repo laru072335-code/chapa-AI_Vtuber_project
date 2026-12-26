@@ -12,7 +12,7 @@ import asyncio
 import sys
 import traceback
 from typing import TYPE_CHECKING,Literal
-from error_handle import run_with_error_handling
+from utilties import run_with_error_handling,get_app_dir
 
 if TYPE_CHECKING:# Clusteringの型チェックのため
     import new_LLM
@@ -28,7 +28,7 @@ def init(db_url,web_url,stream_id=None):
     global private_database_instance
     global public_database_instance
     global stream_database_instance
-    private_database_instance=private_database("data/memory.db")
+    private_database_instance=private_database(get_app_dir("memory.db"))
     public_database_instance=public_database(db_url,web_url)
     if stream_id:
         stream_database_instance=stream_database(stream_id)
@@ -289,7 +289,7 @@ class Clustering:
                 user_summary=llm.create_summary(data)
                 database1.memory_update(user_summary,clustering_result)
 
-        database2=private_database("data/memory.db")
+        database2=private_database(get_app_dir("memory.db"))
         data2=database2.get_comment("summary")
         data.extend(data2)
         if data:

@@ -8,13 +8,13 @@ from prompt_analyze import Analyze
 import sound_engine
 from new_LLM import LLMProvider
 from database_utilities import Clustering,init
-from Outputs.unityserver import unityserver 
+from server import server 
 import asyncio
 import httpx
 from httpx import AsyncClient 
 import os
 from type_list import *
-import Inputs
+from utilties import get_app_dir
 import traceback
 import sys
 import psutil
@@ -58,16 +58,16 @@ class Booting_And_Shutdown:
         """
         設定の読み込みを行うもの
         """
-        setting=Settings.from_json("data/setting.jsonc")
+        setting=Settings.from_json(get_app_dir("setting.jsonc"))
         #ここで各種設定を返すようにする。
         return setting
     
-    async def before_check(self,Client : AsyncClient,sound_engine_object : sound_engine.SoundProvider,input_object:Inputs.Input_format)->None:
+    async def before_check(self,Client : AsyncClient,sound_engine_object : sound_engine.SoundProvider)->None:
         """
         音声合成エンジンが起動できているかの確認
         実行が完了すると、音声合成エンジンが起動できている
         """
-        while not (await sound_engine_object.is_ready(Client) and await input_object.is_ready()):
+        while not (await sound_engine_object.is_ready(Client)):
             await asyncio.sleep(0.1)
 
 async def main():
@@ -106,34 +106,7 @@ async def main():
     Client, analyze, llm = await asyncio.gather(
         client_task, analyze_task, llm_task
     )
-   
-    server=None
-    match  setting_data.input_type:
-        case "Socialstream":
-            inputer=Inputs.socialstream_input(setting_data.stream_id)
-            if platform=="win":
-                booting_and_shutdown.Window_open_other_app(setting_data.socialstream_path)
-            else:
-                booting_and_shutdown.Mac_open_other_app("socialstream")
 
-        case "Discord":
-            inputer=Inputs.Discord_input()
-
-        case "Unity":
-            unity_recive_queue=asyncio.Queue(maxsize=setting_data.max_queue_size)
-            server=unityserver(unity_recive_queue)
-            inputer=Inputs.Unity_input(unity_recive_queue)
-            if platform=="win":
-                booting_and_shutdown.Window_open_other_app("data/UnityInput.exe")
-            else:
-                booting_and_shutdown.Mac_open_other_app("UnityInput.app")
-
-        case "Stream":
-            inputer=Inputs.Stream_input(setting_data.stream_id,setting_data.Public_key)
-
-        case _:
-            raise ValueError("inputは現在その形式に対応していません。")
-        
     match setting_data.soundEngine:
         case "voicevox":
             voice=sound_engine.VOICEVOXProvider()
@@ -151,7 +124,7 @@ async def main():
         case _:
             raise ValueError("SoundEngineは現在、voicevox,aivisspeech,coerioinkにしか対応していません。いずれかを入力してください。")
 
-    await booting_and_shutdown.before_check(Client,voice,inputer)
+    await booting_and_shutdown.before_check(Client,voice)
 
     #簡単な部分だけ型を厳密にしている
     comments_subtitle_queue=asyncio.Queue[Message](maxsize=setting_data.max_queue_size)
@@ -164,50 +137,26 @@ async def main():
     answer_voice_queue=asyncio.Queue(maxsize=setting_data.max_queue_size)
     sound_play_queue=asyncio.Queue(maxsize=setting_data.max_queue_size)
 
-    #処理の流れ順に記述。
-    worker=[]
-    #ここ名前を変えて要改善（余計な処理が入る感じになってしまっている。）テキストのみ、音声まで　全部でわけて考える
-    match setting_data.output:
-        case"":
-            
-            worker=[
-
-            ]
-            
-        case"Unity":
-            if server==None:
-                server=unityserver()
-                if platform=="win":
-                    booting_and_shutdown.Window_open_other_app("data/UnityInput.exe")
-                else:
-                    booting_and_shutdown.Mac_open_other_app("UnityInput.app")
-            worker=[
-                asyncio.create_task(server.main()),
-                asyncio.create_task(inputer.latest_get_comment(
-                    comments_answer_queue,
-                    comments_analyze_queue,
-                    comments_subtitle_queue)),
-                asyncio.create_task(analyze.analyze_and_memory(comments_analyze_queue)),
-                asyncio.create_task(llm.create_comment(
-                    comments_answer_queue,
-                    answer_voice_queue,
-                    answer_analyze_queue,
-                    answer_subtitle_queue)),
-                asyncio.create_task(analyze.analyze_and_memory(answer_analyze_queue,au_queue)),
-                asyncio.create_task(voice.generate_voice(
-                    Client,
-                    setting_data.speaker,
-                    answer_voice_queue,
-                    sound_play_queue,
-                    viseme_queue)),
-                asyncio.create_task(server.send_viseme(viseme_queue)),
-                asyncio.create_task(server.send_subtitle(comments_subtitle_queue,answer_subtitle_queue)),
-                asyncio.create_task(server.send_au(au_queue)),
-                asyncio.create_task(server.send_sound(sound_play_queue))
-            ]
-
-        case _:
-            raise ValueError("outputはその方式に対応していません。音声とテキストを出力する場合、Sound、テキストのみの場合、Text、Unity(GUI)の場合、Unityに設定してください。")
+    worker=[
+            asyncio.create_task(server.main()),
+            asyncio.create_task(analyze.analyze_and_memory(comments_analyze_queue)),
+            asyncio.create_task(llm.create_comment(
+                comments_answer_queue,
+                answer_voice_queue,
+                answer_analyze_queue,
+                answer_subtitle_queue)),
+            asyncio.create_task(analyze.analyze_and_memory(answer_analyze_queue,au_queue)),
+            asyncio.create_task(voice.generate_voice(
+                Client,
+                setting_data.speaker,
+                answer_voice_queue,
+                sound_play_queue,
+                viseme_queue)),
+            asyncio.create_task(server.send_viseme(viseme_queue)),
+            asyncio.create_task(server.send_subtitle(comments_subtitle_queue,answer_subtitle_queue)),
+            asyncio.create_task(server.send_au(au_queue)),
+            asyncio.create_task(server.send_sound(sound_play_queue))
+        ]
     
     print("Ctrl+Cで終了します。また、エラーが出た場合強制終了します。")
     try:

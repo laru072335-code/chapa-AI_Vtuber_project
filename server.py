@@ -9,7 +9,7 @@ import msgpack
 import numpy as np
 from type_list import *
 
-class unityserver:
+class server:
     """
     送信処理や、その前の整形、接続確立などを担当
     """

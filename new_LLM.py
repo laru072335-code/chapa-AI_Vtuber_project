@@ -8,6 +8,7 @@ import requests
 from type_list import *
 from database_utilities import Get_content,internet_access
 import json
+from utilties import get_app_dir
 #from Tool import Tools
 
 class LLMProvider():
@@ -22,8 +23,9 @@ class LLMProvider():
         """
         self.get_content=Get_content()
         self.AImodel=setting.ai_model
+        
 
-        with open("data/system_prompt.md","r+",encoding="utf-8")as f:
+        with open(get_app_dir("system_prompt.md"),"r+",encoding="utf-8")as f:
             prompt=f.read()
 
         if internet_access():
@@ -31,7 +33,7 @@ class LLMProvider():
             internet_prompt=responce.json()
 
             if internet_prompt!=prompt:
-                with open("data/system_prompt.md", "w", encoding="utf-8") as f:
+                with open(get_app_dir("system_prompt.md"), "w", encoding="utf-8") as f:
                     f.write(internet_prompt)
                     prompt = internet_prompt
                     print(f"システムプロンプトを更新しました")

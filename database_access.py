@@ -15,6 +15,7 @@ from public_database_login import login
 import keyring
 import threading
 import jwt
+from utilties import get_app_dir
 
 class DatabaseError(Exception):
     pass
@@ -23,7 +24,7 @@ def get_username():
     """
     コメントログを返すときに必要
     """
-    with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+    with open(get_app_dir("userprofile.json"),"r+",encoding="UTF-8")as f:
         data=json.load(f)
         return data["username"]
 
@@ -305,7 +306,7 @@ class private_database(database):
         with self._lock:
             cur=self.conn.cursor()
             cur.execute("UPDATE interest_records SET is_clustered = true WHERE is_clustered = false")
-            with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+            with open(get_app_dir("userprofile.json"),"r+",encoding="UTF-8")as f:
                 data=json.load(f)
                 data["profile_summary"]=user_summary
                 data["last_updated"]=datetime.now().isoformat()
@@ -378,7 +379,7 @@ class private_database(database):
                 raise ValueError("modeに変な値が入っています。")
 
     def get_profile(self)->Profile:
-        with open("data/userprofile.json","r",encoding="UTF-8")as f:
+        with open(get_app_dir("userprofile.json"),"r",encoding="UTF-8")as f:
             data=json.load(f)
             return Profile(data["profile_summary"],data["last_updated"])
 
@@ -565,9 +566,9 @@ def get_token(db_url:str,web_url:str)->str:
     if responce.status_code==200:
         payload = jwt.decode(token, options={"verify_signature": False})
         user_name = payload.get("name")
-        if not os.path.exists("data/userprofile.json") :
+        if not os.path.exists(get_app_dir("userprofile.json")) :
             _create_user_profile()
-        with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+        with open(get_app_dir("userprofile.json"),"r+",encoding="UTF-8")as f:
             data=json.load(f)
             data["username"]=user_name
             f.seek(0)
@@ -583,7 +584,7 @@ def get_token(db_url:str,web_url:str)->str:
 
         payload = jwt.decode(token, options={"verify_signature": False})
         user_name = payload.get("name")
-        with open("data/userprofile.json","r+",encoding="UTF-8")as f:
+        with open(get_app_dir("userprofile.json"),"r+",encoding="UTF-8")as f:
             data=json.load(f)
             data["username"]=user_name
             f.seek(0)
@@ -593,8 +594,8 @@ def get_token(db_url:str,web_url:str)->str:
         return token
     
 def _create_user_profile():
-    if not os.path.isfile("data/userprofile.json"):
-        with open("data/userprofile.json","w",encoding="UTF-8")as f:
+    if not os.path.isfile(get_app_dir("userprofile.json")):
+        with open(get_app_dir("userprofile.json"),"w",encoding="UTF-8")as f:
             data={
                 "username":None,
                 "last_updated":datetime.now().isoformat(),
@@ -604,7 +605,6 @@ def _create_user_profile():
 
 if __name__=="__main__":
     #db=public_database("https://chapa-api-three.vercel.app","https://commentsite.vercel.app")
-    #db=private_database("data/memory.db")
     print(datetime.fromisoformat('2026-11-08T01:52:25.419633+00:00'))
     date=datetime.fromisoformat('2026-11-08 01:52:25')
     tz=timezone.utc

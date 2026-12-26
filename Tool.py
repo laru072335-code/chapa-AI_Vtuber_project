@@ -24,10 +24,11 @@ AIが使うツールについてまとめたもの
 from datetime import datetime
 from type_list import *
 from database_access import private_database,public_database
+from utilties import get_app_dir
 class Tools:
     def __init__(self,setting:Settings):
         self.setting=setting
-        self.private_database=private_database("data/memory.db")
+        self.private_database=private_database(get_app_dir("memory.db"))
         self.public_database=public_database(setting.DB_API,setting.WEB_URL)
         
     def now_time(self):

@@ -11,7 +11,7 @@ import onnxruntime as ort
 import asyncio
 from database_utilities import Save_anythings
 from type_list import *
-from error_handle import run_with_error_handling
+from utilties import run_with_error_handling,get_app_dir
 
 class Analyze:
     """
@@ -20,9 +20,9 @@ class Analyze:
     db_urlは外部のデーターベースに保存するときのAPIのurl
     """
     def __init__(self):
-        self.interest_session = self._create_onnx_session("data/embedding_model.onnx")
-        self.au_session = ort.InferenceSession("data/emotionToAu_v2.onnx")#このモデルはmpsに載せようとするとエラーが出る、多分opsetのバージョンが18のせい
-        self.tokenizer = Tokenizer.from_file("data/embeddinggemma-2.json")
+        self.interest_session = self._create_onnx_session(get_app_dir("embedding_model.onnx"))
+        self.au_session = ort.InferenceSession(get_app_dir("emotionToAu_v2.onnx"))#このモデルはmpsに載せようとするとエラーが出る、多分opsetのバージョンが18のせい
+        self.tokenizer = Tokenizer.from_file(get_app_dir("embeddinggemma-2.json"))
         self.save_class=Save_anythings()
 
     def _create_onnx_session(self,model_path:str) ->ort.InferenceSession:
@@ -142,7 +142,7 @@ if __name__=="__main__":
     load_dotenv()
 
     # 設定ファイルの読み込み（実物）
-    setting_data = Settings.from_json("data/setting.jsonc")
+    setting_data = Settings.from_json(get_app_dir("setting.jsonc"))
 
     print("=== Analyze インスタンス初期化（実物） ===")
     analyze = Analyze(setting_data.DB_API, setting_data.WEB_URL, setting_data.stream_id)
