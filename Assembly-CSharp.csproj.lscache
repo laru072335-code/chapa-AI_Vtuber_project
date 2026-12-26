@@ -384,6 +384,7 @@ Library/
   com.unity.nuget.mono-cecil@ecb9724e46ff/Mono.Cecil.dll
   com.unity.visualscripting@f7fc8a0b602c/Runtime/VisualScripting.Flow/Dependencies/NCalc/Unity.VisualScripting.Antlr3.Runtime.dll
  ScriptAssemblies/
+  colyseus.nativewebsocket.dll
   Unity.AI.Navigation.dll
   Unity.AI.Navigation.Editor.ConversionSystem.dll
   Unity.AI.Navigation.Editor.dll
@@ -444,7 +445,6 @@ Library/
   UnityEditor.UI.Analytics.dll
   UnityEditor.UI.dll
   UnityEngine.UI.dll
-Temp/bin/Debug/colyseus.nativewebsocket.dll
 
 [analyzerReferences]
 ../../../
@@ -460,7 +460,7 @@ Temp/bin/Debug/colyseus.nativewebsocket.dll
   Scripting/BCLExtensions/TargetingPacks/netstandard2.1/analyzers/dotnet/roslyn4.4/cs/
    Microsoft.Extensions.Logging.Generators.dll
    System.Text.Json.SourceGeneration.dll
- .vscode/extensions/visualstudiotoolsforunity.vstuc-1.3.2/Analyzers/Microsoft.Unity.Analyzers.dll
+ .vscode/extensions/visualstudiotoolsforunity.vstuc-1.3.3/Analyzers/Microsoft.Unity.Analyzers.dll
 Assets/Packages/MessagePackAnalyzer.3.1.7/analyzers/roslyn4.3/cs/
  MessagePack.Analyzers.CodeFixes.dll
  MessagePack.SourceGenerator.dll
@@ -470,7 +470,6 @@ Assets/C# project/.editorconfig
 Temp/obj/Assembly-CSharp/Assembly-CSharp.GeneratedMSBuildEditorConfig.editorconfig
 
 [projectReferences]
-colyseus.nativewebsocket.csproj
 
 [capabilities]
 EnableOnDemandExcludedFolderLoading
