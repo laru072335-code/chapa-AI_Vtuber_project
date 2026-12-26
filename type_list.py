@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pydantic import BaseModel,field_validator
 from typing import Literal,Optional
 from datetime import datetime
-from utilties import get_app_dir
 
 class Message(BaseModel):
     """
@@ -39,11 +38,13 @@ class Message(BaseModel):
     def is_assistant(self) -> bool:
         return self.user_name == "assistant"
 
-class MessageSetting:
+class MessageSetting(BaseModel):
+    """
+    なんの情報を送って欲しいかを一番最初の接続確立時に定義
+    """
     return_type:list[Literal["text", "sound", "expression", "motion"]] #motionは現在未実装
     stream_id:int
     stream_name:str
-
 
 @dataclass
 class Settings:
@@ -56,37 +57,28 @@ class Settings:
     ai_stop: Optional[str|None]
     max_queue_size: int
     SoundEngine_path: str
-    socialstream_path: str
     soundEngine : Literal["voicevox","aivis","coeiroink"]
     DB_API:str
     WEB_URL:str
+    port:int
 
     @classmethod
     def from_json(cls, path: str) -> "Settings":
         with open(path, "r", encoding="utf-8") as f:
             content = re.sub(r'(?<!:)\/\/.*', '', f.read())
             data = json.loads(content)
-        # type_list.py での読み込みイメージ
-        key_path = data.get("public_key_path", get_app_dir("public_key.pem"))
-        public_key_str=""
-        with open(key_path, "r", encoding="utf-8") as key_file:
-            public_key_str = key_file.read()
+
         return cls(
             speaker=int(data["Speaker"]),
             ai_model=data["AI_model"],
             ai_start=data["AI_start"],
             ai_stop=data["AI_stop"],
             max_queue_size=int(data["Max_queue_size"]),
-            output=data["Output"],
             SoundEngine_path=data["SoundEngine_path"],
-            socialstream_path=data["Socialstream_path"],
             soundEngine=data["SoundEngine"],
-            input_type=data["Input_type"],
             DB_API=data["DB_API"],
-            Public_key=public_key_str,
             WEB_URL=data["WEB_URL"],
-            stream_id=data["stream_id"],
-            stream_name=data["stream_name"]
+            port=int(data["port"])
         )
 
 @dataclass

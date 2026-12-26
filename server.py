@@ -87,14 +87,14 @@ class server:
         await asyncio.gather(*(ws.send(binary_data) for ws in self.connected))
 
 
-    async def main(self,test=False):
+    async def main(self,port:int,test:bool=False):
         """
         -----
         サーバーを動かすためのエントリーポイント
         -----
         """
-        server = await websockets.serve(self.handler, "127.0.0.1", 8765)
-        print("🚀 Server started on ws://127.0.0.1:8765")
+        server = await websockets.serve(self.handler, "127.0.0.1", port)
+        print(f"🚀 Server started on ws://127.0.0.1:{port}")
         print("conntcedが出るまで接続されていません。")
         try:
             # サーバーが終了しないように無限に待機する
@@ -106,7 +106,3 @@ class server:
             server.close()
             await server.wait_closed()
 
-#単体テスト用
-if __name__ =="__main__":
-    unityserver1=unityserver()
-    asyncio.run(unityserver1.main())

@@ -6,7 +6,7 @@
 import subprocess
 from prompt_analyze import Analyze
 import sound_engine
-from new_LLM import LLMProvider
+from LLM import LLMProvider
 from database_utilities import Clustering,init
 from server import server 
 import asyncio
@@ -19,42 +19,91 @@ import traceback
 import sys
 import psutil
 import shlex
+import platform
 
 class Booting_And_Shutdown:
-    """
-    起動時と終了時にやることをまとめたもの
-    複数種類のアプリ対応に伴って変更した
-    """
+    """macOS / Windows / Linux の外部アプリ起動・終了をまとめるクラス"""
+
     def __init__(self):
-        self.soft_name_list:list[str]=[]
-    
-    def Mac_open_other_app(self,soft_name):
+        self.soft_name_list: list[str] = []
+        # LinuxでPopen起動したプロセスの参照（起動名/パス -> Popen）
+        self._linux_procs: dict[str, subprocess.Popen] = {}
+
+    # ---------------- macOS ----------------
+    def Mac_open_other_app(self, soft_name: str):
         """macでの起動について自動化したもの"""
         self.soft_name_list.append(soft_name)
-        subprocess.run(["open","-a",soft_name])
-
-    def Window_open_other_app(self,path:str):
-        """windowsでの起動について自動化したもの"""
-        self.soft_name_list.append(path)
-        os.startfile(path)
+        subprocess.run(["open", "-a", soft_name], check=False)
 
     def Mac_shutdown(self):
         """macでの終了について自動化したもの"""
         for soft_name in self.soft_name_list:
-            subprocess.run(['osascript', '-e', f'quit app "{soft_name}"'])
+            subprocess.run(["osascript", "-e", f'quit app "{soft_name}"'], check=False)
+        self.soft_name_list.clear()
+
+    # ---------------- Windows ----------------
+    def Window_open_other_app(self, path: str):
+        """windowsでの起動について自動化したもの"""
+        self.soft_name_list.append(path)
+        os.startfile(path)
 
     def Window_shutdown(self):
         """windowsでの終了について自動化したもの"""
         for soft_name in self.soft_name_list:
+            target = soft_name.lower()
             for proc in psutil.process_iter(["name", "exe"]):
                 try:
                     exe_path = proc.info.get("exe")
-                    if exe_path and exe_path.lower() == soft_name.lower():
+                    proc_name = proc.info.get("name")
+                    if (exe_path and exe_path.lower() == target) or (
+                        proc_name and proc_name.lower() == target
+                    ):
                         proc.kill()  # 強制終了（taskkill /F 相当）
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass
+        self.soft_name_list.clear()
 
-    async def loading(self)->Settings:
+    #Linux
+    def Linux_open_other_app(self, path: str, args: list[str] | None = None):
+        """linuxでの起動について自動化したもの（パス名前提）"""
+        real_path = os.path.realpath(path)
+        self.soft_name_list.append(real_path)
+
+        cmd = [real_path, *(args or [])]
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        self._linux_procs[real_path] = proc
+
+    def Linux_shutdown(self, force: bool = False):
+        """linuxでの終了について自動化したもの"""
+        for target_path in self.soft_name_list:
+            real_target = os.path.realpath(target_path).lower()
+
+            proc = self._linux_procs.pop(target_path, None)
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.kill() if force else proc.terminate()
+                    if not force:
+                        proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+            for proc_info in psutil.process_iter(["pid", "exe"]):
+                try:
+                    exe_path = proc_info.info.get("exe")
+                    if exe_path and os.path.realpath(exe_path).lower() == real_target:
+                        proc_info.kill() if force else proc_info.terminate()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+
+        self.soft_name_list.clear()
+
+
+    def loading(self)->Settings:
         """
         設定の読み込みを行うもの
         """
@@ -74,17 +123,11 @@ async def main():
     """
     ここで色々な初期設定の反映と、非同期処理の設定
     """
-    platform=None
-    if sys.platform.startswith("win"):
-        booting_and_shutdown=Booting_And_Shutdown()
-        platform="win"
-    elif sys.platform.startswith("darwin"):
-        booting_and_shutdown=Booting_And_Shutdown()
-        platform="darwin"
-    else:
-        raise NotImplementedError(f"このアプリは{sys.platform}環境ではサポートされていません。")
-    
-    setting_data=await booting_and_shutdown.loading()
+    Os=platform.system()
+
+    booting_and_shutdown=Booting_And_Shutdown()
+
+    setting_data=booting_and_shutdown.loading()
     if setting_data.stream_id and (not setting_data.stream_name):
         raise ValueError("stream_nameを設定してください。")
     
@@ -110,10 +153,12 @@ async def main():
     match setting_data.soundEngine:
         case "voicevox":
             voice=sound_engine.VOICEVOXProvider()
-            if platform=="win":
+            if Os=="Windows":
                 booting_and_shutdown.Window_open_other_app(setting_data.SoundEngine_path)
-            else:
+            elif Os=="Darwin":
                 booting_and_shutdown.Mac_open_other_app("VOICEVOX")
+            elif Os =="Linux":
+                booting_and_shutdown.Linux_open_other_app(setting_data.SoundEngine_path)
 
         case "aivis":
             voice=sound_engine.AivisProvider()
@@ -124,7 +169,7 @@ async def main():
         case _:
             raise ValueError("SoundEngineは現在、voicevox,aivisspeech,coerioinkにしか対応していません。いずれかを入力してください。")
 
-    await booting_and_shutdown.before_check(Client,voice)
+    await Booting_And_Shutdown.before_check(Client,voice)
 
     #簡単な部分だけ型を厳密にしている
     comments_subtitle_queue=asyncio.Queue[Message](maxsize=setting_data.max_queue_size)
@@ -138,7 +183,7 @@ async def main():
     sound_play_queue=asyncio.Queue(maxsize=setting_data.max_queue_size)
 
     worker=[
-            asyncio.create_task(server.main()),
+            asyncio.create_task(server.main(setting_data.port)),
             asyncio.create_task(analyze.analyze_and_memory(comments_analyze_queue)),
             asyncio.create_task(llm.create_comment(
                 comments_answer_queue,
@@ -165,12 +210,15 @@ async def main():
     except (KeyboardInterrupt,asyncio.CancelledError):    
         print("正常な",end="")
         clusterer=Clustering()
-        if platform=="win":
+        if Os=="Windows":
             booting_and_shutdown.Window_shutdown()
-        elif platform=="darwin":
+        elif Os=="Darwin":
             booting_and_shutdown.Mac_shutdown()
+        elif Os =="Linux":
+            booting_and_shutdown.Linux_shutdown()
         else:
             raise NotImplementedError(f"このアプリは{sys.platform}環境ではサポートされていないはずです。")
+        
         for t in worker:
             if not t.done():
                 t.cancel()
@@ -190,10 +238,12 @@ async def main():
     except httpx.ReadTimeout:
         print("接続がタイムアウトしました。パソコンのスペックが足りていないか、リクエストの数が多すぎます。")
         traceback.print_exc()
-        if sys.platform.startswith("win"):
+        if Os=="Windows":
             booting_and_shutdown.Window_shutdown()
-        elif sys.platform.startswith("darwin"):
+        elif Os=="Darwin":
             booting_and_shutdown.Mac_shutdown()
+        elif Os =="Linux":
+            booting_and_shutdown.Linux_shutdown()
         else:
             raise NotImplementedError(f"このアプリは{sys.platform}環境ではサポートされていないはずです。")
         if setting_data.ai_stop:
@@ -208,10 +258,12 @@ async def main():
     except Exception as e:
         print(f"異常なエラー({e})",end="")
         traceback.print_exc() 
-        if sys.platform.startswith("win"):
+        if Os=="Windows":
             booting_and_shutdown.Window_shutdown()
-        elif sys.platform.startswith("darwin"):
+        elif Os=="Darwin":
             booting_and_shutdown.Mac_shutdown()
+        elif Os =="Linux":
+            booting_and_shutdown.Linux_shutdown()
         else:
             raise NotImplementedError(f"このアプリは{sys.platform}環境ではサポートされていないはずです。")
         if setting_data.ai_stop:

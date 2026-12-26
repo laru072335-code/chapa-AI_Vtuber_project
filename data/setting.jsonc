@@ -5,13 +5,9 @@
     "AI_start": "", //LLMエンジンを起動するためのものローカルLLM専用"ollama serve"
     "AI_stop": "ollama stop", //LLMエンジンを終了するためのものローカルLLM専用
     "Max_queue_size": 20, //非同期に使用しているキューの最大容量
-    "Output": "Unity", //outputの設定  音声とテキストを出力する場合、Sound、テキストのみの場合、Text、Unity(GUI)の場合、Unityに設定
-    "Socialstream_path": "", //Mac以外の場合で必要なsocialstreamのパス名
     "SoundEngine": "voicevox", //音声合成をどのツールで動かすかを指定
-    "SoundEngine_path": "", //Mac以外の場合で必要なvoicevoxのパス名
-    "Input_type": "Socialstream", //何の種類のinputを使用するのかを指定するものです。(Socialstream、Discord、Unity、Streamが使用できます。
+    "SoundEngine_path": "", //Mac以外の場合で必要なvoicevoxのパス名(Socialstream、Discord、Unity、Streamが使用できます。
     "DB_API": "https://chapa-api-three.vercel.app", //ネット上のデータベースにアクセスするためのURLを指定する
     "WEB_URL": "https://commentsite.vercel.app", //ログイン処理などをしているサイト（コメントサイトのURL）
-    "stream_id": "1", //配信モードで動かす時に必要な配信を区別するためのid 0はとして認識されない。
-    "stream_name": "初"
+    "port": 8765 //このサーバが待ち受けるポート
 }
